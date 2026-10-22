@@ -6,10 +6,39 @@ import {
   Edit2, Save, Trash2, ArrowUpRight, TrendingUp, AlertCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth } from '@clerk/clerk-react';
+import { api } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
+
+function normalizeClientEmail(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const compact = raw.replace(/\s+/g, '').replace(/,+/g, '.');
+  const [local, domain] = compact.split('@');
+  if (!domain) return compact;
+  return `${local}@${domain.replace(/\.+/g, '.')}`;
+}
+
+function normalizeClientPhone(value) {
+  return String(value || '').replace(/\D/g, '').slice(-10);
+}
+
+function buildClientUpdatePayload(formData) {
+  return {
+    name: String(formData?.name || '').trim(),
+    email: normalizeClientEmail(formData?.email),
+    phoneNumber: normalizeClientPhone(formData?.phoneNumber || formData?.phone),
+    company: String(formData?.company || '').trim(),
+    notes: String(formData?.notes || '').trim(),
+    gstin: String(formData?.gstin || '').trim().toUpperCase(),
+    status: String(formData?.status || 'ACTIVE').trim().toUpperCase(),
+    currency: formData?.currency || null,
+    paymentTerms: typeof formData?.paymentTerms === 'number' ? formData.paymentTerms : null,
+    billingAddress: formData?.billingAddress || null,
+    shippingAddress: formData?.shippingAddress || null,
+  };
+}
 
 export default function ClientDetailDialog({ client, onClose, onUpdate, onDelete, internalUserId, internalOrgId }) {
-  const { getToken } = useAuth();
   const [invoices, setInvoices] = useState([]);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -25,18 +54,9 @@ export default function ClientDetailDialog({ client, onClose, onUpdate, onDelete
   const fetchInvoices = async () => {
     try {
       setLoadingInvoices(true);
-      const token = await getToken();
       const id = client.id || client._id;
-      const res = await fetch(`/api/invoices?clientId=${id}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'X-User-Id': internalUserId,
-          'X-Org-Id': internalOrgId
-        }
-      });
-      if (!res.ok) throw new Error("Failed to fetch invoices");
-      const data = await res.json();
-      setInvoices(data);
+      const data = await api.get("/api/invoices", { clientId: id });
+      setInvoices(data?.data?.content || data.content || data.data || data || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -45,23 +65,27 @@ export default function ClientDetailDialog({ client, onClose, onUpdate, onDelete
   };
 
   const handleSave = async () => {
+    const payload = buildClientUpdatePayload(formData);
+
+    if (!payload.name) {
+      toast.error('Client name is required');
+      return;
+    }
+    if (payload.email && !/^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$/.test(payload.email)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    if (payload.phoneNumber && payload.phoneNumber.length !== 10) {
+      toast.error('Phone number must be 10 digits');
+      return;
+    }
+
     setIsSaving(true);
     try {
-      const token = await getToken();
       const id = client.id || client._id;
-      const res = await fetch(`/api/clients/${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-User-Id': internalUserId,
-          'X-Org-Id': internalOrgId
-        },
-        body: JSON.stringify(formData)
-      });
-      if (!res.ok) throw new Error("Update failed");
-      const updated = await res.json();
+      const updated = await api.put(`/api/clients/${id}`, payload);
       onUpdate(updated);
+      setFormData(updated);
       setIsEditMode(false);
       toast.success("Client updated successfully");
     } catch (err) {
@@ -153,6 +177,13 @@ export default function ClientDetailDialog({ client, onClose, onUpdate, onDelete
                   onChange={v => setFormData({ ...formData, company: v })} 
                   icon={Building} 
                 />
+                <Field 
+                  label="GSTIN" 
+                  value={formData.gstin} 
+                  edit={isEditMode} 
+                  onChange={v => setFormData({ ...formData, gstin: String(v || '').toUpperCase() })} 
+                  icon={Hash} 
+                />
               </div>
             </Section>
 
@@ -185,7 +216,7 @@ export default function ClientDetailDialog({ client, onClose, onUpdate, onDelete
                           </div>
                           <div>
                             <p className="text-xs font-semibold text-white">{inv.invoiceNumber}</p>
-                            <p className="text-[10px] text-white/40">{new Date(inv.createdAt).toLocaleDateString()}</p>
+                            <p className="text-[10px] text-white/40">{formatDate(inv.createdAt)}</p>
                           </div>
                         </div>
                         <div className="text-right flex items-center gap-4">

@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from "react-router-dom";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 
 /**
@@ -18,14 +18,14 @@ export function ProtectedRoute({ children }) {
 
     const isOnboardingRoute = location.pathname === "/onboarding";
 
-    // ── 1. Clerk not yet loaded ────────────────────────────────────────────────
+    // ── 1. Auth not yet loaded ────────────────────────────────────────────────
     if (!isLoaded) {
         return <Spinner />;
     }
 
     // ── 2. Not signed in → login page ─────────────────────────────────────────
     if (!isSignedIn) {
-        return <Navigate to="/sign-in" state={{ from: location }} replace />;
+        return <Navigate to="/auth/sign-in" state={{ from: location }} replace />;
     }
 
     // ── 3. Waiting for onboarding status from backend ──────────────────────────
@@ -40,7 +40,7 @@ export function ProtectedRoute({ children }) {
 
     // ── 5. Already complete but on /onboarding → send to dashboard ────────────
     if (complete && isOnboardingRoute) {
-        return <Navigate to="/finances" replace />;
+        return <Navigate to="/dashboard" replace />;
     }
 
     return children;

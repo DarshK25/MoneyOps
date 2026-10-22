@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { useUser } from "@clerk/clerk-react";
+import { useUser } from "@/contexts/AuthContext";
+import { authClient } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { X, Phone, PhoneOff } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +17,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useVoiceEvents } from "@/hooks/useVoiceEvents";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import ClientInputDialog from "./ClientInputDialog";
+import { saveVoiceSession } from "@/lib/agentWorkspaceStorage";
+import { api } from "@/lib/api";
 
 export function VoiceCallAgent({ agentType = "orchestrator" }) {
     const { user, isLoaded } = useUser();
@@ -27,28 +30,19 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
     const [isProcessing, setIsProcessing] = useState(false);
     const [activeDialog, setActiveDialog] = useState(null);
     const [activeClientPicker, setActiveClientPicker] = useState(null);
+    const transcriptRef = useRef([]);
+    const sessionMetaRef = useRef(null);
+    const actionLogRef = useRef([]);
+    const storageScope = `${internalOrgId || "org"}:${internalUserId || user?.id || "user"}`;
 
     const handleClientPick = async (client) => {
         if (!activeClientPicker?.session_id) return;
         try {
-            const res = await fetch("/api/v1/voice/dialog-response", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    session_id: activeClientPicker.session_id,
-                    dialog_id: "invoice_preview_form",
-                    fields: { client_name: client.name, client_id: client.id },
-                }),
+            const data = await api.post("/api/v1/voice/dialog-response", {
+                session_id: activeClientPicker.session_id,
+                dialog_id: "invoice_preview_form",
+                fields: { client_name: client.name, client_id: client.id },
             });
-            const data = await res.json();
-            if (data?.message) {
-                window.dispatchEvent(new CustomEvent("voice:manual_agent_response", {
-                    detail: {
-                        responseText: data.message,
-                        uiEvent: data.ui_event || null,
-                    },
-                }));
-            }
             if (data?.ui_event) {
                 window.dispatchEvent(new CustomEvent("voice:open_client_picker", { detail: null }));
                 window.dispatchEvent(new CustomEvent("voice:manual_ui_event", { detail: data.ui_event }));
@@ -72,7 +66,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
         setIsProcessing(true);
         try {
             const userId = internalUserId;
-            const sessionToken = await window.Clerk?.session?.getToken();
+            const sessionToken = await authClient.getToken();
             const orgId = internalOrgId;
             const metadata = JSON.stringify({
                 user_id: userId,
@@ -80,29 +74,17 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
                 user_name: user.fullName || user.username || "User",
                 auth_token: sessionToken || "",
             });
-            const params = new URLSearchParams({ user_id: userId, org_id: orgId, metadata });
-            const res = await fetch(`/api/v1/voice/token?${params.toString()}`, {
-                headers: {
-                    "Authorization": `Bearer ${sessionToken}`,
-                    "X-User-Id": userId,
-                    "X-Org-Id": orgId
-                }
-            });
-            if (!res.ok) {
-                const errText = await res.text();
-                throw new Error(errText || `Failed to fetch token (${res.status})`);
-            }
-            const contentType = res.headers.get("content-type");
-            if (!contentType?.includes("application/json")) {
-                throw new Error(
-                    "Server returned non-JSON. Is AI Gateway running on port 8001? " +
-                    "Restart the dev server after adding the proxy."
-                );
-            }
-            const data = await res.json();
-            if (!data.token || !data.url) throw new Error("Invalid token response: missing token or url");
-            setToken(data.token);
-            setUrl(data.url);
+            const data = await api.get("/api/v1/voice/token", { user_id: userId, org_id: orgId, metadata });
+            const body = data?.data || data;
+            if (!body.token || !body.url) throw new Error("Invalid token response: missing token or url");
+            sessionMetaRef.current = {
+                id: `voice-${Date.now()}`,
+                startedAt: new Date().toISOString(),
+            };
+            transcriptRef.current = [];
+            actionLogRef.current = [];
+            setToken(body.token);
+            setUrl(body.url);
             setIsConnect(true);
             setIsProcessing(false);
         } catch (error) {
@@ -117,20 +99,44 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
     };
 
     const disconnect = useCallback(() => {
+        const sessionMeta = sessionMetaRef.current;
+        if (sessionMeta && (transcriptRef.current.length || actionLogRef.current.length)) {
+            const firstUserLine = transcriptRef.current.find((entry) => entry.role === "user")?.text;
+            const firstAgentLine = transcriptRef.current.find((entry) => entry.role === "agent")?.text;
+            saveVoiceSession(storageScope, {
+                id: sessionMeta.id,
+                startedAt: sessionMeta.startedAt,
+                endedAt: new Date().toISOString(),
+                agentType,
+                summary: firstUserLine || firstAgentLine || "Voice session",
+                transcript: transcriptRef.current.slice(-40),
+                actions: actionLogRef.current.slice(-20),
+            });
+        }
+        sessionMetaRef.current = null;
+        transcriptRef.current = [];
+        actionLogRef.current = [];
         setIsConnect(false);
         setToken("");
         setIsProcessing(false);
         setActiveDialog(null);
-    }, []);
+        setActiveClientPicker(null);
+    }, [agentType, storageScope]);
 
     useEffect(() => {
         const handleOpenDialog = (e) => setActiveDialog(e.detail);
         const handleOpenClientPicker = (e) => setActiveClientPicker(e.detail);
+        const handleAgentAction = (e) => {
+            if (!e?.detail) return;
+            actionLogRef.current = [...actionLogRef.current, e.detail].slice(-20);
+        };
         window.addEventListener("voice:open_input_dialog", handleOpenDialog);
         window.addEventListener("voice:open_client_picker", handleOpenClientPicker);
+        window.addEventListener("voice:agent-action", handleAgentAction);
         return () => {
             window.removeEventListener("voice:open_input_dialog", handleOpenDialog);
             window.removeEventListener("voice:open_client_picker", handleOpenClientPicker);
+            window.removeEventListener("voice:agent-action", handleAgentAction);
         };
     }, []);
 
@@ -217,7 +223,12 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
                             data-lk-theme="default"
                             style={{ height: "100%" }}
                         >
-                            <AgentContent onDisconnect={disconnect} />
+                            <AgentContent
+                                onDisconnect={disconnect}
+                                onTranscriptChange={(entries) => {
+                                    transcriptRef.current = entries;
+                                }}
+                            />
                             <RoomAudioRenderer />
                         </LiveKitRoom>
                     ) : (
@@ -283,7 +294,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
     );
 }
 
-function AgentContent({ onDisconnect }) {
+function AgentContent({ onDisconnect, onTranscriptChange }) {
     useVoiceEvents();
     const { state } = useConnectionState();
     const isConnected = state === ConnectionState.Connected;
@@ -302,14 +313,19 @@ function AgentContent({ onDisconnect }) {
             if (!finalSegments.length) return;
             // Local participant = user speech; remote/agent = agent speech
             const isUserSpeech = participant?.isLocal === true;
-            setTranscript(prev => [
+            setTranscript(prev => {
+                const next = [
                 ...prev.slice(-20), // keep last 20 lines to avoid overflow
                 ...finalSegments.map(s => ({
                     id: s.id,
                     role: isUserSpeech ? "user" : "agent",
                     text: s.text.trim(),
+                    timestamp: new Date().toISOString(),
                 }))
-            ]);
+                ];
+                onTranscriptChange?.(next);
+                return next;
+            });
         };
         room.on("transcriptionReceived", handler);
         return () => room.off("transcriptionReceived", handler);
@@ -320,14 +336,19 @@ function AgentContent({ onDisconnect }) {
             const responseText = event?.detail?.responseText?.trim();
             if (!responseText) return;
 
-            setTranscript((prev) => [
-                ...prev.slice(-20),
-                {
+            setTranscript((prev) => {
+                const next = [
+                    ...prev.slice(-20),
+                    {
                     id: `manual-${Date.now()}`,
                     role: "agent",
                     text: responseText,
-                },
-            ]);
+                    timestamp: new Date().toISOString(),
+                    },
+                ];
+                onTranscriptChange?.(next);
+                return next;
+            });
 
             if (typeof window !== "undefined" && "speechSynthesis" in window) {
                 window.speechSynthesis.cancel();

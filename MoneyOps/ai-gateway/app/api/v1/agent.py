@@ -1,19 +1,22 @@
 """
-Intelligent Agent API - Main brain endpoint
-Provides unified access to all agent capabilities
+True Multi-Agent Orchestration API - Main brain endpoint
+Provides unified access to all collaborative executor agents.
 """
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
+import asyncio
 
-from app.agents.intelligent_orchestrator import intelligent_agent
-from app.agents.function_calling_agent import function_calling_agent
-from app.memory.persistent_memory import persistent_memory
+from app.agents.master_orchestrator import master_orchestrator
+from app.agents.heartbeat import heartbeat_scheduler
+from app.agents.activity_stream import activity_stream
+from app.agents.base_executor import FinanceExecutor, ComplianceExecutor, CollectionsExecutor, TReDSExecutor
+from app.agents.growth import GrowthExecutor
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
-router = APIRouter(prefix="/api/v1/agent", tags=["Intelligent Agent"])
+router = APIRouter(prefix="/agent", tags=["True Multi-Agent"])
 
 
 class AgentRequest(BaseModel):
@@ -24,123 +27,156 @@ class AgentRequest(BaseModel):
     org_id: str = Field(..., description="Organization ID")
     user_id: Optional[str] = Field(None, description="User ID")
     business_id: Optional[str] = Field("1", description="Business ID")
+    context: Optional[Dict[str, Any]] = Field(None, description="Additional context")
 
 
 class AgentResponseModel(BaseModel):
     message: str
     success: bool
-    agent_type: str
+    agent_type: str = "executor_orchestrator"
+    executors_used: Optional[List[str]] = None
+    iterations: Optional[int] = None
     ui_event: Optional[Dict[str, Any]] = None
-    sources: Optional[List[str]] = None
-    function_results: Optional[List[Dict[str, Any]]] = None
+    errors: Optional[List[str]] = None
+    agents_involved: Optional[List[str]] = None
+    delegation_chain: Optional[List[str]] = None
+    business_goals: Optional[List[Dict[str, Any]]] = None
+    goal_aligned: Optional[bool] = None
+    goal_progress_pct: Optional[float] = None
+    cross_agent_data: Optional[Dict[str, Any]] = None
 
 
 @router.post("/chat", response_model=AgentResponseModel)
 async def chat_with_agent(request: AgentRequest):
     """
-    Main chat endpoint - routes to appropriate agent and returns response.
-
-    This is the unified entry point that:
-    1. Classifies user intent
-    2. Routes to market/finance/compliance agent
-    3. Can call functions dynamically
-    4. Maintains conversation context
+    True agent-native execution endpoint.
+    Executors make REAL API calls to complete financial operations.
     """
-    context = {
-        "session_id": request.session_id,
-        "org_id": request.org_id,
-        "org_uuid": request.org_id,
-        "user_id": request.user_id,
-        "business_id": request.business_id,
-    }
-
-    conversation_history = await intelligent_agent.get_conversation_context(
-        request.session_id, max_turns=10
-    )
-
-    result = await intelligent_agent.process(
-        user_message=request.message,
-        context=context,
-        conversation_history=conversation_history,
-    )
-
-    return AgentResponseModel(**result)
-
-
-@router.post("/chat/function", response_model=AgentResponseModel)
-async def chat_with_functions(request: AgentRequest):
-    """
-    Chat endpoint with function calling enabled.
-    Uses OpenAI-style function calling for dynamic tool execution.
-    """
-    context = {
-        "session_id": request.session_id,
-        "org_id": request.org_id,
-        "org_uuid": request.org_id,
-        "user_id": request.user_id,
-        "business_id": request.business_id,
-    }
-
-    conversation_history = await intelligent_agent.get_conversation_context(
-        request.session_id, max_turns=10
-    )
-
-    decision = await function_calling_agent.decide_and_execute(
-        user_message=request.message,
-        context=context,
-        conversation_history=conversation_history,
-        max_iterations=3,
-    )
+    try:
+        result = await asyncio.wait_for(
+            master_orchestrator.process(
+                user_message=request.message,
+                context={
+                    "org_id": request.org_id,
+                    "user_id": request.user_id,
+                    "business_id": request.business_id or "1",
+                    "session_id": request.session_id,
+                    **(request.context or {}),
+                },
+            ),
+            timeout=30.0,  # 30 second timeout
+        )
+    except asyncio.TimeoutError:
+        logger.error("agent_chat_timeout", session_id=request.session_id)
+        return AgentResponseModel(
+            message="The request timed out. Please try a simpler query or check your connection.",
+            success=False,
+            agent_type="timeout",
+            errors=["Request timed out after 30 seconds"],
+        )
+    except Exception as e:
+        logger.error("agent_chat_error", error=str(e), session_id=request.session_id)
+        return AgentResponseModel(
+            message=f"An error occurred: {str(e)}",
+            success=False,
+            agent_type="error",
+            errors=[str(e)],
+        )
 
     return AgentResponseModel(
-        message=decision.get("response", "I've processed that."),
-        success=True,
-        agent_type="function_calling_agent",
-        function_results=decision.get("function_calls", []),
+        message=result["message"],
+        success=result["success"],
+        agent_type=result.get("agent_type") or "executor_orchestrator",
+        executors_used=[result.get("executor")] if result.get("executor") else [],
+        agents_involved=result.get("agents_involved"),
+        delegation_chain=result.get("delegation_chain"),
+        business_goals=result.get("business_goals"),
+        goal_aligned=result.get("goal_aligned"),
+        goal_progress_pct=result.get("goal_progress_pct"),
+        cross_agent_data=result.get("cross_agent_data"),
+        iterations=0,
+        errors=result.get("errors", []),
+        ui_event={
+            "type": "execution_result",
+            "operation": result.get("data", {}).get("operation") if isinstance(result.get("data"), dict) else None,
+            "data": result.get("data"),
+        },
     )
 
 
-@router.get("/functions")
-async def list_functions():
-    """
-    List all available functions/tools the agent can call.
-    """
-    functions = function_calling_agent.get_functions_for_llm()
-    return {"functions": functions, "count": len(functions)}
+@router.get("/health")
+async def health_check():
+    """Check orchestrator health and list available executors"""
+    return {
+        "status": "healthy",
+        "orchestrator": "executor_orchestrator",
+        "executors": [role.value for role in master_orchestrator.executors.keys()],
+        "llm_providers": ["groq", "cerebras", "gemini"],
+    }
 
 
-@router.get("/history/{session_id}")
-async def get_conversation_history(session_id: str, max_turns: int = 20):
-    """
-    Get conversation history for a session.
-    """
-    history = await intelligent_agent.get_conversation_context(session_id, max_turns)
-    return {"session_id": session_id, "turns": len(history), "history": history}
+@router.post("/heartbeat/run")
+async def run_heartbeat_now(org_id: str = Query(...), user_id: Optional[str] = Query(None)):
+    """Run autonomous agent cycles for one organization on demand."""
+    if not heartbeat_scheduler.executors:
+        heartbeat_scheduler.register_executor("finance_executor", FinanceExecutor())
+        heartbeat_scheduler.register_executor("compliance_executor", ComplianceExecutor())
+        heartbeat_scheduler.register_executor("collections_executor", CollectionsExecutor())
+        heartbeat_scheduler.register_executor("treds_executor", TReDSExecutor())
+        heartbeat_scheduler.register_executor("growth_executor", GrowthExecutor())
+
+    results = {}
+    for name, executor in heartbeat_scheduler.executors.items():
+        result = await executor.run_autonomous_cycle(org_id=org_id, user_id=user_id)
+        results[name] = result.to_dict() if hasattr(result, "to_dict") else result
+
+    return {"success": True, "org_id": org_id, "results": results}
 
 
-@router.get("/knowledge/{org_id}")
-async def get_agent_knowledge(org_id: str, category: Optional[str] = None):
-    """
-    Get knowledge stored by the agent for this organization.
-    """
-    knowledge = persistent_memory.get_knowledge(org_id, category)
-    return {"org_id": org_id, "knowledge": knowledge}
+@router.post("/briefing/morning")
+async def generate_morning_briefing(org_id: str = Query(...), user_id: Optional[str] = Query(None)):
+    """Generate CEO morning briefing for one organization."""
+    return await master_orchestrator.generate_morning_briefing(org_id=org_id, user_id=user_id)
 
 
-@router.post("/learn/{org_id}")
-async def store_knowledge(
-    org_id: str, category: str, key: str, value: Any, confidence: float = 0.8
-):
-    """
-    Store knowledge learned from interactions.
-    """
-    success = persistent_memory.store_knowledge(
-        org_id=org_id,
-        category=category,
-        key=key,
-        value=value,
-        confidence=confidence,
-        source="conversation",
-    )
+@router.post("/briefing/evening")
+async def generate_evening_summary(org_id: str = Query(...), user_id: Optional[str] = Query(None)):
+    """Generate CEO evening summary for one organization."""
+    return await master_orchestrator.generate_evening_summary(org_id=org_id, user_id=user_id)
 
-    return {"success": success, "org_id": org_id, "category": category, "key": key}
+
+@router.get("/activity")
+async def get_activity(org_id: Optional[str] = None, limit: int = 50):
+    """Recent live agent activity for dashboard polling."""
+    return {
+        "events": await activity_stream.get_events(org_id=org_id, limit=limit),
+        "summary": await activity_stream.get_summary(org_id=org_id),
+    }
+
+
+@router.websocket("/activity/ws")
+async def activity_websocket(websocket: WebSocket, org_id: Optional[str] = None):
+    """WebSocket stream for live agent activity."""
+    await websocket.accept()
+    await activity_stream.subscribe(websocket, org_id=org_id)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        await activity_stream.unsubscribe(websocket, org_id=org_id)
+
+
+@router.get("/activity/sse")
+async def activity_sse(org_id: Optional[str] = None):
+    """Server-sent events fallback for live agent activity."""
+
+    async def stream():
+        last_seen = 0
+        while True:
+            events = await activity_stream.get_events(org_id=org_id, limit=100)
+            for event in events[last_seen:]:
+                yield f"event: activity\ndata: {event}\n\n"
+            last_seen = len(events)
+            await asyncio.sleep(2)
+
+    return StreamingResponse(stream(), media_type="text/event-stream")

@@ -22,7 +22,14 @@ class AIGatewayClient:
 
     def __init__(self):
         self.base_url = settings.AI_GATEWAY_URL
-        self.timeout = settings.AI_GATEWAY_TIMEOUT
+        # Split the budget: a short connect timeout surfaces a down gateway in a
+        # few seconds, while the longer read timeout gives the gateway's full
+        # classify -> gRPC -> reply pipeline room to finish. A single scalar here
+        # would cut off a slow-but-working turn and force a canned fallback.
+        self.timeout = httpx.Timeout(
+            settings.AI_GATEWAY_TIMEOUT,
+            connect=settings.AI_GATEWAY_CONNECT_TIMEOUT,
+        )
 
     async def process_voice_input(
         self,
@@ -86,14 +93,14 @@ class AIGatewayClient:
 
     def _timeout_fallback(self, text: str) -> Dict[str, Any]:
         return {
-            "response_text": "Processing your request. Please hold on.",
+            "response_text": "That request is taking longer than expected. Please repeat it once.",
             "intent": "TIMEOUT",
             "confidence": 0.0,
         }
 
     def _error_fallback(self) -> Dict[str, Any]:
         return {
-            "response_text": "Sorry, I hit a hiccup just now. Please try that again.",
+            "response_text": "I hit a connection issue just now. Please say that again.",
             "intent": "ERROR",
             "confidence": 0.0,
         }

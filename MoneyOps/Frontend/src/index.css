@@ -313,3 +313,112 @@
     opacity: 0;
   }
 }
+
+@keyframes moLoaderOrbit {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+
+  50% {
+    transform: rotate(180deg) scale(1.03);
+  }
+
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes moLoaderGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(76, 187, 23, 0.12) inset,
+      0 0 24px rgba(76, 187, 23, 0.08),
+      0 0 60px rgba(76, 187, 23, 0.05);
+    opacity: 0.7;
+  }
+
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(76, 187, 23, 0.25) inset,
+      0 0 38px rgba(76, 187, 23, 0.12),
+      0 0 84px rgba(76, 187, 23, 0.08);
+    opacity: 1;
+  }
+}
+
+@keyframes moLoaderLetter {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+
+  20% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+
+  40% {
+    opacity: 0.75;
+    transform: translateY(0);
+  }
+}
+
+@keyframes loaderCircle {
+  0% {
+    transform: rotate(90deg);
+    box-shadow:
+      0 6px 12px 0 #B9FF8A inset,
+      0 12px 18px 0 #4CBB17 inset,
+      0 36px 36px 0 #0D4F12 inset,
+      0 0 4px 1.2px rgba(122, 255, 93, 0.38),
+      0 0 18px 2px rgba(76, 187, 23, 0.22);
+  }
+
+  50% {
+    transform: rotate(270deg);
+    box-shadow:
+      0 6px 12px 0 #D5FFB0 inset,
+      0 12px 6px 0 #68E534 inset,
+      0 24px 36px 0 #178F20 inset,
+      0 0 4px 1.2px rgba(159, 255, 126, 0.35),
+      0 0 18px 2px rgba(104, 229, 52, 0.2);
+  }
+
+  100% {
+    transform: rotate(450deg);
+    box-shadow:
+      0 6px 12px 0 #B9FF8A inset,
+      0 12px 18px 0 #4CBB17 inset,
+      0 36px 36px 0 #0D4F12 inset,
+      0 0 4px 1.2px rgba(122, 255, 93, 0.38),
+      0 0 18px 2px rgba(76, 187, 23, 0.22);
+  }
+}
+
+@keyframes loaderLetter {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: translateY(0);
+  }
+
+  20% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+
+  40% {
+    opacity: 0.7;
+    transform: translateY(0);
+  }
+}
+
+.animate-loaderCircle {
+  animation: loaderCircle 5s linear infinite;
+}
+
+.animate-loaderLetter {
+  animation: loaderLetter 3s infinite;
+}

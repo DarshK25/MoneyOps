@@ -14,7 +14,11 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
+import jakarta.annotation.PostConstruct;
+import java.util.Arrays;
 import java.util.List;
+
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 
 /**
  * TenantContextFilter - Enforces Multi-Tenant Isolation
@@ -38,15 +42,22 @@ import java.util.List;
  */
 @Slf4j
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 2)  // Run after AuthenticationFilter
+@Order(Ordered.LOWEST_PRECEDENCE)  // Run after Security chain (AuthenticationFilter sets X-Org-Id from JWT)
 @RequiredArgsConstructor
 public class TenantContextFilter implements WebFilter {
     
     @Value("${gateway.tenant.enforce-isolation:true}")
     private boolean enforceTenantIsolation;
     
-    @Value("#{'${gateway.tenant.required-paths}'.split(',')}")
+    @Value("${gateway.tenant.required-paths}")
+    private String tenantRequiredPathsRaw;
+
     private List<String> tenantRequiredPaths;
+
+    @PostConstruct
+    void initTenantPaths() {
+        this.tenantRequiredPaths = Arrays.asList(tenantRequiredPathsRaw.split(","));
+    }
     
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
     

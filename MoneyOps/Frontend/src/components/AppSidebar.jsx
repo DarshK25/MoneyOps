@@ -2,6 +2,7 @@ import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import {
   BarChart3,
+  Brain,
   FileText,
   Home,
   Users,
@@ -12,6 +13,9 @@ import {
   Shield,
   GitMerge,
   Receipt,
+  MessageSquare,
+  Repeat,
+  Zap,
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -22,6 +26,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { api } from "@/lib/api";
 import { useState, useEffect } from "react";
 
 function SidebarNav({ items }) {
@@ -32,7 +37,9 @@ function SidebarNav({ items }) {
       {items.map((item) => {
         const isActive =
           pathname === item.href ||
-          (item.href !== "/analytics" && pathname.startsWith(item.href));
+          (item.matchSubpaths !== false &&
+            item.href !== "/analytics" &&
+            pathname.startsWith(`${item.href}/`));
 
         return (
           <Link
@@ -75,14 +82,10 @@ export function AppSidebar(props) {
     const fetchOrgName = async () => {
       if (!userId) return;
       try {
-        const response = await fetch(`/api/org/my`, {
-          headers: { "X-User-Id": userId }
-        });
-        if (response.ok) {
-          const result = await response.json();
-          const data = result.data;
-          setOrgName(data.legalName || "MoneyOps");
-        }
+        try {
+          const result = await api.get("/api/org/my");
+          setOrgName(result.data?.legalName || "MoneyOps");
+        } catch {}; // ignore errors
       } catch (err) {
         console.error("Failed to fetch org name", err);
       }
@@ -92,14 +95,19 @@ export function AppSidebar(props) {
 
   const mainNavItems = [
     {
-      href: "/analytics",
-      title: "Overview",
+      href: "/dashboard",
+      title: "Dashboard",
       icon: <Home className="h-4 w-4" />,
     },
     {
       href: "/invoices",
       title: "Invoices",
       icon: <FileText className="h-4 w-4" />,
+    },
+    {
+      href: "/invoices/recurring",
+      title: "Recurring",
+      icon: <Repeat className="h-4 w-4" />,
     },
     {
       href: "/clients",
@@ -116,21 +124,16 @@ export function AppSidebar(props) {
       title: "Transactions",
       icon: <Receipt className="h-4 w-4" />,
     },
-    {
-      href: "/documents",
-      title: "Documents",
-      icon: <FileText className="h-4 w-4" />,
-    },
   ];
 
   const agentNavItems = [
     {
-      href: "/finance-agent",
-      title: "Finance Agent",
-      icon: <Calculator className="h-4 w-4" />,
+      href: "/intelligence",
+      title: "Finance Intelligence",
+      icon: <Brain className="h-4 w-4" />,
     },
     {
-      href: "/sales-crm",
+      href: "/crm",
       title: "Sales CRM",
       icon: <TrendingUp className="h-4 w-4" />,
     },
@@ -140,20 +143,27 @@ export function AppSidebar(props) {
       icon: <Shield className="h-4 w-4" />,
     },
     {
-      href: "/market-intelligence",
-      title: "Market Agent",
+      href: "/market",
+      title: "Market Intelligence",
       icon: <Search className="h-4 w-4" />,
     },
     {
-      href: "/orchestrator",
-      title: "Orchestrator",
-      icon: <GitMerge className="h-4 w-4" />,
+      href: "/agent",
+      title: "AI Agent",
+      icon: <Zap className="h-4 w-4" />,
+      matchSubpaths: false,
     },
   ];
 
   const utilityNavItems = [
     {
-      href: "/teams",
+      href: "/agent/chat",
+      title: "Agent Chat",
+      icon: <MessageSquare className="h-4 w-4" />,
+      matchSubpaths: false,
+    },
+    {
+      href: "/team",
       title: "Teams",
       icon: <Users className="h-4 w-4" />,
     },

@@ -31,10 +31,12 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         userInfo.setEmail(oauth2User.getAttribute("email"));
         userInfo.setName(oauth2User.getAttribute("name"));
         userInfo.setPicture(oauth2User.getAttribute("picture"));
+        userInfo.setEmailVerified(Boolean.TRUE.equals(oauth2User.getAttribute("email_verified")));
 
         String token = authService.handleOAuth2Login(userInfo);
 
         // Redirect to frontend with token
-        getRedirectStrategy().sendRedirect(request, response, "http://localhost:3000/oauth2/redirect?token=" + token);
+        String frontendUrl = System.getenv().getOrDefault("FRONTEND_URL", "http://localhost:3000");
+        getRedirectStrategy().sendRedirect(request, response, frontendUrl + "/oauth2/redirect?token=" + token);
     }
 }

@@ -1,31 +1,36 @@
-// src/main/java/com/moneyops/clients/service/ClientService.java
 package com.moneyops.clients.service;
 
 import com.moneyops.clients.dto.ClientDto;
 import com.moneyops.clients.entity.Client;
 import com.moneyops.clients.mapper.ClientMapper;
-import com.moneyops.clients.repository.ClientRepository;
 import com.moneyops.clients.validator.ClientValidator;
 import com.moneyops.audit.service.AuditLogService;
+import com.moneyops.events.producer.IEventPublisher;
+import com.moneyops.jpa.persistence.ClientDocumentStore;
 import com.moneyops.security.team.TeamActionAuthorizationService;
-import com.moneyops.users.repository.UserRepository;
+import com.moneyops.shared.exceptions.BusinessRuleException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.apache.commons.text.similarity.JaroWinklerSimilarity;
 
+@Slf4j
 @Service
 @Transactional
 public class ClientService {
 
     @Autowired
-    private ClientRepository clientRepository;
+    private ClientDocumentStore clientStore;
 
     @Autowired
     private ClientMapper clientMapper;
@@ -37,112 +42,127 @@ public class ClientService {
     private TeamActionAuthorizationService teamActionAuthorizationService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private AuditLogService auditLogService;
 
+    @Autowired(required = false)
+    private IEventPublisher eventPublisher;
+
+    private static final String TOPIC_CLIENT_EVENTS = "moneyops.client.events";
+
     public List<ClientDto> getAllClients(String orgId) {
-        if (orgId == null || orgId.isBlank()) throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
-        return clientRepository.findAllByOrgIdAndDeletedAtIsNull(orgId)
-                .stream()
+        if (orgId == null || orgId.isBlank()) {
+            throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
+        }
+        return clientStore.findAllByOrgId(orgId).stream()
                 .map(clientMapper::toDto)
                 .collect(Collectors.toList());
     }
 
+    public Page<ClientDto> getClients(String orgId, String status, int page, int size) {
+        List<ClientDto> clients = getAllClients(orgId);
+        if (status != null && !status.isBlank()) {
+            clients = clients.stream()
+                    .filter(client -> status.equalsIgnoreCase(client.getStatus()))
+                    .collect(Collectors.toList());
+        }
+
+        Pageable pageable = PageRequest.of(page, size);
+        int start = Math.min((int) pageable.getOffset(), clients.size());
+        int end = Math.min(start + pageable.getPageSize(), clients.size());
+        return new PageImpl<>(clients.subList(start, end), pageable, clients.size());
+    }
+
     public ClientDto getClientById(String id, String orgId) {
-        Client client = clientRepository.findByIdAndOrgIdAndDeletedAtIsNull(id, orgId)
+        Client client = clientStore.findByIdAndOrgId(id, orgId)
                 .orElseThrow(() -> new RuntimeException("Client not found"));
         return clientMapper.toDto(client);
     }
 
     public ClientDto createClient(ClientDto dto, String orgId, String createdBy) {
-        if (orgId == null || orgId.isBlank()) throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
-
+        if (orgId == null || orgId.isBlank()) {
+            throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
+        }
         if (createdBy == null || createdBy.isBlank()) {
             throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing user context");
         }
 
-        // Enforce protected create rules (membership + active status + PIN).
         var creator = teamActionAuthorizationService.assertUserCanCreateSensitiveAction(
-                orgId,
-                createdBy,
-                dto.getTeamActionCode()
-        );
+                orgId, createdBy, dto.getTeamActionCode());
 
-        // Default source to MANUAL if caller didn't specify.
         if (dto.getSource() == null || dto.getSource().isBlank()) {
             dto.setSource("MANUAL");
-        }
-
-        // ✨ Idempotency check
-        if (dto.getIdempotencyKey() != null && clientRepository.existsByEmailAndDeletedAtIsNull(dto.getEmail())) {
-             // For simplicity, we check email uniqueness but you could check idempotencyKey explicitly if tracked
         }
 
         if (dto.getStatus() == null || dto.getStatus().trim().isEmpty()) {
             dto.setStatus("ACTIVE");
         }
         clientValidator.validate(dto);
-        
-        Client client = clientMapper.toEntity(dto);
-        if (client.getEmail() != null && !client.getEmail().isBlank() 
-            && clientRepository.existsByEmailAndDeletedAtIsNull(client.getEmail())) {
-            throw new RuntimeException("Client with this email already exists");
-        }
-        
-        client.setOrgId(orgId);
 
-        // Protected-action creator metadata
+        Client client = clientMapper.toEntity(dto);
+        if (client.getEmail() != null && !client.getEmail().isBlank()
+                && clientStore.existsByEmailAndOrgId(client.getEmail(), orgId)) {
+            throw new BusinessRuleException("Client with this email already exists");
+        }
+
+        client.setOrgId(orgId);
         client.setCreatedBy(creator.userId());
         client.setCreatedByEmail(creator.email());
         client.setCreatedByRole(creator.role());
         client.setSource(dto.getSource());
         client.setCreatedAt(LocalDateTime.now());
         client.setUpdatedAt(LocalDateTime.now());
-        
-        Client saved = clientRepository.save(client);
+
+        Client saved = clientStore.save(client);
         auditLogService.logCreate("CLIENT", saved.getId(), saved);
+        
+        // Publish Kafka event
+        publishClientEvent(saved, "CLIENT_CREATED", "Client created via " + dto.getSource());
+        
         return clientMapper.toDto(saved);
     }
 
     public ClientDto updateClient(String id, ClientDto dto, String orgId, String updatedBy) {
         clientValidator.validate(dto);
-        Client client = clientRepository.findByIdAndOrgIdAndDeletedAtIsNull(id, orgId)
+        Client client = clientStore.findByIdAndOrgId(id, orgId)
                 .orElseThrow(() -> new RuntimeException("Client not found"));
 
         client.setName(dto.getName());
         client.setGstin(dto.getGstin());
         client.setEmail(dto.getEmail());
         client.setPhoneNumber(dto.getPhoneNumber());
-        
+
         if (dto.getBillingAddress() != null) {
-            client.setBillingAddress(clientMapper.toEntity(dto).getBillingAddress()); // Simplified reuse
+            client.setBillingAddress(clientMapper.toEntity(dto).getBillingAddress());
         }
         if (dto.getShippingAddress() != null) {
             client.setShippingAddress(clientMapper.toEntity(dto).getShippingAddress());
         }
-        
+
         client.setPaymentTerms(dto.getPaymentTerms());
         client.setCurrency(dto.getCurrency());
         client.setCompany(dto.getCompany());
         client.setNotes(dto.getNotes());
-        
+
         if (dto.getStatus() != null) {
             client.setStatus(Client.Status.valueOf(dto.getStatus()));
         }
+        client.setUpdatedBy(updatedBy);
 
-        Client saved = clientRepository.save(client);
+        Client saved = clientStore.save(client);
+        
+        // Publish Kafka event
+        publishClientEvent(saved, "CLIENT_UPDATED", "Client updated");
+        
         return clientMapper.toDto(saved);
     }
 
     public void deleteClient(String id, String orgId) {
-        Client client = clientRepository.findByIdAndOrgIdAndDeletedAtIsNull(id, orgId)
+        clientStore.findByIdAndOrgId(id, orgId)
                 .orElseThrow(() -> new RuntimeException("Client not found"));
+        clientStore.softDelete(id, orgId);
         
-        // ✨ Soft Delete
-        client.setDeletedAt(LocalDateTime.now());
-        clientRepository.save(client);
+        // Publish Kafka event
+        publishClientEvent(id, orgId, "CLIENT_DELETED", "Client deleted", null);
     }
 
     public List<ClientDto> searchClients(String orgId, String search) {
@@ -151,41 +171,80 @@ public class ClientService {
         }
 
         String query = search.trim().toLowerCase();
-        
-        // 1. Get potential candidates using Regex
-        List<Client> candidates = clientRepository.searchByOrgIdWithFilters(orgId, query);
-        
-        // 2. perform full fuzzy matching if no direct regex matches
+        List<Client> candidates = clientStore.findAllByOrgId(orgId).stream()
+                .filter(c -> matchesQuery(c, query))
+                .collect(Collectors.toList());
+
         if (candidates.isEmpty()) {
-            candidates = clientRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
+            candidates = clientStore.findAllByOrgId(orgId);
         }
 
-        final List<com.moneyops.clients.entity.Client> finalCandidates = candidates;
+        final List<Client> finalCandidates = candidates;
         JaroWinklerSimilarity similarity = new JaroWinklerSimilarity();
-        
+
         return candidates.stream()
                 .map(client -> {
                     ClientDto dto = clientMapper.toDto(client);
                     double nameScore = similarity.apply(query, client.getName().toLowerCase());
-                    double emailScore = client.getEmail() != null ? 
-                            similarity.apply(query, client.getEmail().toLowerCase()) : 0;
+                    double emailScore = client.getEmail() != null
+                            ? similarity.apply(query, client.getEmail().toLowerCase()) : 0;
                     double bestScore = Math.max(nameScore, emailScore);
                     dto.setSearchScore(bestScore);
                     return new ScoredClient(dto, bestScore);
                 })
-                .filter(sc -> sc.score > 0.7 || finalCandidates.size() < 10) 
+                .filter(sc -> sc.score > 0.7 || finalCandidates.size() < 10)
                 .sorted(Comparator.comparingDouble((ScoredClient sc) -> sc.score).reversed())
                 .map(sc -> sc.client)
                 .collect(Collectors.toList());
     }
 
-    // Helper class for ranking
+    private boolean matchesQuery(Client client, String query) {
+        return (client.getName() != null && client.getName().toLowerCase().contains(query))
+                || (client.getEmail() != null && client.getEmail().toLowerCase().contains(query))
+                || (client.getCompany() != null && client.getCompany().toLowerCase().contains(query));
+    }
+
     private static class ScoredClient {
         ClientDto client;
         double score;
         ScoredClient(ClientDto client, double score) {
             this.client = client;
             this.score = score;
+        }
+    }
+
+    private void publishClientEvent(Client client, String eventType, String description) {
+        if (eventPublisher == null) return;
+        try {
+            String payload = String.format(
+                "{\"eventType\":\"%s\",\"clientId\":\"%s\",\"orgId\":\"%s\",\"name\":\"%s\",\"email\":\"%s\",\"description\":\"%s\",\"timestamp\":%d}",
+                eventType, client.getId(), client.getOrgId(), 
+                client.getName() != null ? client.getName().replace("\"", "\\\"") : "",
+                client.getEmail() != null ? client.getEmail().replace("\"", "\\\"") : "",
+                description, System.currentTimeMillis()
+            );
+            com.moneyops.events.dto.DomainEvent event = new com.moneyops.events.dto.DomainEvent(
+                TOPIC_CLIENT_EVENTS, client.getId(), payload
+            );
+            eventPublisher.publish(event);
+        } catch (Exception e) {
+            log.warn("Failed to publish client event", e);
+        }
+    }
+
+    private void publishClientEvent(String clientId, String orgId, String eventType, String description, Client client) {
+        if (eventPublisher == null) return;
+        try {
+            String payload = String.format(
+                "{\"eventType\":\"%s\",\"clientId\":\"%s\",\"orgId\":\"%s\",\"description\":\"%s\",\"timestamp\":%d}",
+                eventType, clientId, orgId, description, System.currentTimeMillis()
+            );
+            com.moneyops.events.dto.DomainEvent event = new com.moneyops.events.dto.DomainEvent(
+                TOPIC_CLIENT_EVENTS, clientId, payload
+            );
+            eventPublisher.publish(event);
+        } catch (Exception e) {
+            log.warn("Failed to publish client event", e);
         }
     }
 }

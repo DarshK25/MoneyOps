@@ -1,23 +1,4 @@
-# =============================================================
-#  MoneyOps — Full Project Docker Compose
-#
-#  Starts ALL services:
-#    - redis        (cache)        → localhost:6379
-#    - backend      (Spring Boot)  → localhost:8000
-#    - ai-gateway   (FastAPI)      → localhost:8001
-#    - voice-service(LiveKit)      → localhost:8003
-#    - frontend     (React/nginx)  → localhost:3000
-#
-#  Usage:
-#    Start all:    docker-compose up -d
-#    Stop all:     docker-compose down
-#    Logs:         docker-compose logs -f
-#    Rebuild one:  docker-compose up -d --build backend
-# =============================================================
-
 services:
-
-  # ── Redis (cache for AI Gateway) ────────────────────────────
   redis:
     image: redis:7-alpine
     container_name: moneyops-redis
@@ -33,7 +14,41 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── Backend (Spring Boot) ────────────────────────────────────
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: moneyops-kafka
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    depends_on:
+      - zookeeper
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: moneyops-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
   backend:
     build:
       context: ./backend
@@ -42,13 +57,24 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
+      - "50051:50051"
     env_file:
       - .env
     environment:
-      # Override Redis host to use Docker service name
       REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_ENABLED: "true"
+      # The in-cluster broker speaks PLAINTEXT. The root .env carries the managed
+      # cloud broker's SASL_SSL creds; this environment block overrides env_file,
+      # so the containerized backend talks PLAINTEXT to the compose Kafka instead
+      # of hanging on SASL auth against a plaintext listener.
+      KAFKA_SECURITY_PROTOCOL: PLAINTEXT
+      KAFKA_SASL_MECHANISM: ""
+      KAFKA_SASL_JAAS_CONFIG: ""
     depends_on:
       redis:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8000/actuator/health"]
@@ -57,7 +83,31 @@ services:
       retries: 5
       start_period: 60s
 
-  # ── AI Gateway (FastAPI) ─────────────────────────────────────
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: moneyops-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+      BACKEND_CORE_URL: http://backend:8000
+      AI_GATEWAY_URL: http://ai-gateway:8005
+      VOICE_SERVICE_URL: http://voice-service:8003
+    depends_on:
+      - backend
+      - ai-gateway
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8002/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
   ai-gateway:
     build:
       context: ./ai-gateway
@@ -65,27 +115,28 @@ services:
     container_name: moneyops-ai-gateway
     restart: unless-stopped
     ports:
-      - "8001:8001"
+      - "8005:8005"
+      - "50052:50052"
     env_file:
       - .env
     environment:
-      # Override Redis host to use Docker service name
       REDIS_HOST: redis
-      # Override backend URL to use Docker service name
       BACKEND_BASE_URL: http://backend:8000
+      GRPC_SERVER_PORT: "50052"
+      GRPC_CLIENT_HOST: backend
+      GRPC_CLIENT_PORT: "50051"
     depends_on:
       redis:
         condition: service_healthy
       backend:
         condition: service_started
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8001/api/v1/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8005/api/v1/health"]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 30s
 
-  # ── Voice Service (LiveKit Agent) ────────────────────────────
   voice-service:
     build:
       context: ./voice-service
@@ -97,13 +148,21 @@ services:
     env_file:
       - .env
     environment:
-      # Override AI Gateway URL to use Docker service name
-      AI_GATEWAY_URL: http://ai-gateway:8001
+      AI_GATEWAY_URL: http://ai-gateway:8005
+      # Must not undercut the gateway's real pipeline latency, or working turns
+      # get killed mid-flight and the caller hears the canned fallback. Kept in
+      # step with the voice-service default in config.py.
+      AI_GATEWAY_TIMEOUT: "30"
     depends_on:
       ai-gateway:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8003/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
-  # ── Frontend (React → nginx) ─────────────────────────────────
   frontend:
     build:
       context: ./Frontend
@@ -115,6 +174,38 @@ services:
     depends_on:
       - backend
       - ai-gateway
+
+  email-worker:
+    build:
+      context: ./scripts/workers
+      dockerfile: Dockerfile.email
+    container_name: moneyops-email-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./scripts/workers:/app
+
+  notification-worker:
+    build:
+      context: ./scripts/workers
+      dockerfile: Dockerfile.notification
+    container_name: moneyops-notification-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./scripts/workers:/app
 
 volumes:
   redis_data:

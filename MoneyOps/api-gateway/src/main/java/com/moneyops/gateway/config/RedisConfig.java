@@ -50,6 +50,9 @@ public class RedisConfig {
     @Value("${spring.data.redis.timeout:2000}")
     private long redisTimeout;
     
+    @Value("${spring.data.redis.ssl:false}")
+    private boolean redisSsl;
+    
     /**
      * Configure Redis connection factory
      */
@@ -65,10 +68,15 @@ public class RedisConfig {
         }
         
         // Configure Lettuce client
-        LettuceClientConfiguration clientConfig = LettuceClientConfiguration.builder()
+        var clientBuilder = LettuceClientConfiguration.builder()
             .commandTimeout(Duration.ofMillis(redisTimeout))
-            .shutdownTimeout(Duration.ofMillis(100))
-            .build();
+            .shutdownTimeout(Duration.ofMillis(100));
+        
+        if (redisSsl) {
+            clientBuilder.useSsl();
+        }
+        
+        LettuceClientConfiguration clientConfig = clientBuilder.build();
         
         LettuceConnectionFactory factory = new LettuceConnectionFactory(redisConfig, clientConfig);
         

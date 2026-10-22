@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -19,11 +19,15 @@ import {
     Download,
     MoreVertical,
     Search,
-    Trash2
+    Trash2,
+    ChevronLeft,
+    ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth, useUser } from "@clerk/clerk-react";
+import { api } from "@/lib/api";
+import { useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { formatDate, parseDate } from "@/lib/utils";
 
 const STATUS_STYLES = {
     paid: "mo-badge-success",
@@ -46,7 +50,6 @@ const STATUS_BADGE_CLASS = (status) => {
 const TABS = ["all", "draft", "sent", "paid", "overdue"];
 
 export default function InvoicesPage() {
-    const { getToken } = useAuth();
     const { user } = useUser();
     const { userId: internalUserId, orgId: internalOrgId } = useOnboardingStatus();
     const navigate = useNavigate();
@@ -55,35 +58,38 @@ export default function InvoicesPage() {
     const [activeTab, setActiveTab] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [actionLoading, setActionLoading] = useState(null);
+    const [page, setPage] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
+    const pageSize = 20;
 
     useEffect(() => {
         if (internalUserId && internalOrgId) {
             fetchInvoices();
         }
-    }, [internalUserId, internalOrgId]);
+    }, [internalUserId, internalOrgId, activeTab, page, searchQuery]);
 
-    const fetchInvoices = async () => {
+    const fetchInvoices = useCallback(async () => {
         try {
             setLoading(true);
-            const token = await getToken();
-            const res = await fetch("/api/invoices", {
-                headers: {
-                    "Authorization": `Bearer ${token}`,
-                    "X-User-Id": internalUserId,
-                    "X-Org-Id": internalOrgId
-                }
+            const params = new URLSearchParams({
+                page: page.toString(),
+                size: pageSize.toString(),
             });
-            if (!res.ok) throw new Error("Failed to fetch");
-            const data = await res.json();
-            // Backend returns List<InvoiceDto> directly
-            setInvoices(Array.isArray(data) ? data : []);
+            if (activeTab !== "all") params.append("status", activeTab.toUpperCase());
+            if (searchQuery) params.append("search", searchQuery);
+
+            const data = await api.get(`/api/invoices?${params.toString()}`);
+            const content = data?.data?.content || data?.content || data || [];
+            setInvoices(Array.isArray(content) ? content : []);
+            setTotalPages(data?.data?.totalPages || data?.totalPages || 1);
         } catch {
             toast.error("Failed to load invoices");
             setInvoices([]);
+            setTotalPages(1);
         } finally {
             setLoading(false);
         }
-    };
+    }, [activeTab, page, searchQuery]);
 
     const handleViewInvoice = (invoice) => {
         const id = invoice.id || invoice._id;
@@ -96,16 +102,7 @@ export default function InvoicesPage() {
 
         setActionLoading(id);
         try {
-            const token = await getToken();
-            const res = await fetch(`/api/invoices/${id}`, {
-                method: "DELETE",
-                headers: {
-                    "Authorization": `Bearer ${token}`,
-                    "X-User-Id": internalUserId,
-                    "X-Org-Id": internalOrgId
-                }
-            });
-            if (!res.ok) throw new Error("Failed to delete invoice");
+            await api.delete(`/api/invoices/${id}`);
             toast.success("Invoice deleted");
             fetchInvoices();
         } catch (error) {
@@ -127,20 +124,8 @@ export default function InvoicesPage() {
         }
         setActionLoading(invoice.id || invoice._id);
         try {
-            const token = await getToken();
             const id = invoice.id || invoice._id;
-            const res = await fetch(`/api/invoices/${id}/send`, {
-                method: "PATCH",
-                headers: {
-                    "Authorization": `Bearer ${token}`,
-                    "X-User-Id": internalUserId,
-                    "X-Org-Id": internalOrgId
-                }
-            });
-            if (!res.ok) {
-                const errorData = await res.json().catch(() => null);
-                throw new Error(errorData?.message || "Failed to send invoice");
-            }
+            await api.patch(`/api/invoices/${id}/send`);
             toast.success(normalizedStatus === "sent"
                 ? `Invoice re-sent to ${invoice.clientEmail}`
                 : `Invoice emailed to ${invoice.clientEmail}`);
@@ -346,20 +331,20 @@ export default function InvoicesPage() {
                                         <div>
                                             <p className="text-[#A0A0A0] mb-0.5 text-xs">Issue Date</p>
                                             <p className="font-medium text-white">
-                                                {new Date(invoice.issueDate).toLocaleDateString()}
+                                                {formatDate(invoice.issueDate)}
                                             </p>
                                         </div>
                                         <div>
                                             <p className="text-[#A0A0A0] mb-0.5 text-xs">Due Date</p>
                                             <p className="font-medium text-white">
-                                                {new Date(invoice.dueDate).toLocaleDateString()}
+                                                {formatDate(invoice.dueDate)}
                                             </p>
                                         </div>
                                         <div>
                                             <p className="text-[#A0A0A0] mb-0.5 text-xs">Payment</p>
                                             <p className="font-medium text-white">
                                                 {invoice.paymentDate
-                                                    ? new Date(invoice.paymentDate).toLocaleDateString()
+                                                    ? formatDate(invoice.paymentDate)
                                                     : "Not paid"}
                                             </p>
                                         </div>
@@ -419,6 +404,28 @@ export default function InvoicesPage() {
                     ))}
                 </div>
             )}
-        </div>
-    );
+
+        {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 mt-6">
+                <button
+                    onClick={() => setPage(p => Math.max(0, p - 1))}
+                    disabled={page === 0}
+                    className="mo-btn-secondary flex items-center gap-2 disabled:opacity-50"
+                >
+                    <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="text-sm text-[#A0A0A0]">
+                    Page {page + 1} of {totalPages}
+                </span>
+                <button
+                    onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                    disabled={page >= totalPages - 1}
+                    className="mo-btn-secondary flex items-center gap-2 disabled:opacity-50"
+                >
+                    <ChevronRight className="h-4 w-4" />
+                </button>
+            </div>
+        )}
+    </div>
+);
 }

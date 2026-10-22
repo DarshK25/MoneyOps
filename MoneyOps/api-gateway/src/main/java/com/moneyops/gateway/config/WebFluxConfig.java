@@ -9,7 +9,6 @@ import org.springframework.context.annotation.Configuration;
  * 
  * PURPOSE:
  * - Configure ObjectMapper for JSON processing
- * - Define KeyResolvers for rate limiting (Phase 3)
  * - Register additional beans for gateway filters
  */
 @Configuration

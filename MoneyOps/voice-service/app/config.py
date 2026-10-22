@@ -7,9 +7,19 @@ from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
-# Load the global root .env at the workspace root (MoneyOps/.env, one level above MoneyOps/MoneyOps/).
-# parents[2] from config.py: voice-service/app → voice-service → MoneyOps/MoneyOps
-_env_path = Path(__file__).resolve().parents[2] / ".env"
+
+def _resolve_env_path() -> Path:
+    """Always load from monorepo root .env (single source of truth)."""
+    # Path: MoneyOps/voice-service/app/config.py -> 3 levels up = MoneyOps/.env
+    root_env = Path(__file__).resolve().parents[3] / ".env"
+    if root_env.exists():
+        return root_env
+
+    # Fallback: try parents[2] if structure changes
+    fallback = Path(__file__).resolve().parents[2] / ".env"
+    return fallback
+
+_env_path = _resolve_env_path()
 load_dotenv(dotenv_path=_env_path, override=True)
 
 
@@ -39,8 +49,14 @@ class Settings(BaseSettings):
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
 
     # AI Gateway
-    AI_GATEWAY_URL: str = "http://localhost:8001"
-    AI_GATEWAY_TIMEOUT: int = 15  # seconds — tighter timeout so failures surface quickly
+    AI_GATEWAY_URL: str = "http://localhost:8005"
+    # Read budget for the gateway's full LLM classify -> gRPC -> LLM reply pipeline.
+    # This is applied as httpx's *read* timeout only (connect fails fast, see
+    # AI_GATEWAY_CONNECT_TIMEOUT). It must be >= the pipeline's real p95 latency,
+    # otherwise a slow-but-working turn is cut off and the caller hears a canned
+    # "taking longer" line instead of the real answer.
+    AI_GATEWAY_TIMEOUT: int = 30  # seconds
+    AI_GATEWAY_CONNECT_TIMEOUT: float = 5.0  # seconds — a down gateway surfaces quickly
 
     # Session
     SESSION_TIMEOUT_S: int = 600  # 10 minutes
@@ -49,7 +65,18 @@ class Settings(BaseSettings):
     # External APIs
     ASSEMBLYAI_API_KEY: Optional[str] = None
     CARTESIA_API_KEY: Optional[str] = None
-    TTS_PROVIDER: str = "cartesia"  # Options: "cartesia", "groq"
+    DEEPGRAM_API_KEY: Optional[str] = None
+    ELEVENLABS_API_KEY: Optional[str] = None
+    ELEVEN_API_KEY: Optional[str] = None
+    STT_PROVIDER: str = "auto"
+    TTS_PROVIDER: str = "auto"
+    STT_FALLBACK_ORDER: str = "deepgram,assemblyai,groq"
+    TTS_FALLBACK_ORDER: str = "elevenlabs,deepgram,cartesia,groq"
+    DEEPGRAM_STT_MODEL: str = "flux-general-en"
+    DEEPGRAM_TTS_MODEL: str = "aura-2-odysseus-en"
+    DEEPGRAM_STT_EAGER_EOT_THRESHOLD: float = 0.4
+    ELEVENLABS_TTS_MODEL: str = "eleven_flash_v2_5"
+    ELEVENLABS_VOICE_ID: str = "EXAVITQu4vr4xnSDxMaL"
 
     # VAD (Voice Activity Detection) — tuned for natural conversation
     # min_speech_duration LOW  → picks up speech quickly (no missed start-of-turn)

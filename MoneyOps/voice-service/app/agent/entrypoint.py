@@ -1,6 +1,6 @@
 """
 MoneyOps Voice Service - Agent Entrypoint
-==========================================
+=========================================
 Architecture (livekit-agents 1.4.2):
   User speaks → VAD → STT (Groq Whisper)
              → [user_input_transcribed event]
@@ -18,9 +18,12 @@ import uuid
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 from dotenv import load_dotenv
+from contextlib import asynccontextmanager
 
-# Load shared .env before any app imports
-load_dotenv(dotenv_path=Path(__file__).resolve().parents[4] / ".env", override=True)
+# Load voice-service-local .env before any app imports. Fall back to monorepo root.
+_service_env = Path(__file__).resolve().parents[2] / ".env"
+_repo_env = Path(__file__).resolve().parents[3] / ".env"
+load_dotenv(dotenv_path=_service_env if _service_env.exists() else _repo_env, override=True)
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -34,6 +37,7 @@ from livekit.agents import (
     RoomInputOptions,
     WorkerOptions,
     cli,
+    tts as livekit_tts,
 )
 from livekit.plugins import silero, groq
 
@@ -44,6 +48,18 @@ try:
     HAS_CARTESIA = True
 except ImportError:
     HAS_CARTESIA = False
+
+try:
+    from livekit.plugins import deepgram as _deepgram_plugin
+    HAS_DEEPGRAM = True
+except ImportError:
+    HAS_DEEPGRAM = False
+
+try:
+    from livekit.plugins import elevenlabs as _elevenlabs_plugin
+    HAS_ELEVENLABS = True
+except ImportError:
+    HAS_ELEVENLABS = False
 
 try:
     from livekit.plugins import assemblyai as _assemblyai_plugin
@@ -59,39 +75,115 @@ setup_logging(settings.LOG_LEVEL)
 logger = get_logger(__name__)
 
 
-# ── Bug 8: Premature Confirmation Guard ───────────────────────────────────────
-FORBIDDEN_PREMATURE_PHRASES = [
-    "invoice created", "invoice sent", "payment recorded",
-    "client added", "all set", "good to go",
-    # Note: "done" and "completed" excluded — too common in collection responses
-]
+# ── Health Check Server (runs in same event loop) ────────────────────────────
+_health_state = {
+    "stt_ready": False,
+    "tts_ready": False,
+    "stt_provider": None,
+    "tts_provider": None,
+    "ai_gateway_reachable": False,
+    "livekit_reachable": False,
+}
 
-def premature_confirmation_guard(response_text: str, stage: str) -> str:
-    """
-    If stage is not EXECUTED, check for premature success phrases.
-    Replaces the response with a safe fallback if a forbidden phrase is found.
+async def _run_health_server():
+    """Run a lightweight aiohttp health check server on port 8003"""
+    from aiohttp import web
     
-    This prevents the voice agent from saying "invoice created" before the backend
-    has actually confirmed creation (Bug 8).
-    """
-    if stage == "EXECUTED":
-        return response_text  # Safe — backend confirmed execution
+    async def health(request):
+        all_healthy = all([
+            _health_state["stt_ready"],
+            _health_state["tts_ready"],
+            _health_state["ai_gateway_reachable"],
+        ])
+        return web.json_response({
+            "status": "healthy" if all_healthy else "degraded",
+            "version": settings.VERSION,
+            "checks": _health_state.copy(),
+        })
+    
+    async def ready(request):
+        ready = all([
+            _health_state["stt_ready"],
+            _health_state["tts_ready"],
+            _health_state["ai_gateway_reachable"],
+        ])
+        if not ready:
+            return web.json_response({
+                "status": "not_ready",
+                "checks": _health_state.copy(),
+            }, status=503)
+        return web.json_response({"status": "ready", "checks": _health_state.copy()})
+    
+    async def live(request):
+        return web.json_response({"status": "alive"})
+    
+    app = web.Application()
+    app.router.add_get("/health", health)
+    app.router.add_get("/health/ready", ready)
+    app.router.add_get("/health/live", live)
+    app.router.add_get("/", lambda r: web.json_response({
+        "name": "MoneyOps Voice Service",
+        "version": settings.VERSION,
+        "endpoints": {"health": "/health", "health_live": "/health/live", "health_ready": "/health/ready"}
+    }))
+    
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", 8003)
+    await site.start()
+    logger.info("health_server_started", port=8003)
+    return runner
 
-    text_lower = response_text.lower()
-    for phrase in FORBIDDEN_PREMATURE_PHRASES:
-        if phrase in text_lower:
-            logger.error(
-                "premature_confirmation_blocked",
-                phrase=phrase,
-                stage=stage,
-                response_preview=str(response_text)[:100]
-            )
-            # Return the original text from gateway (usually the clarifying question)
-            # rather than blocking — the gateway question is safe to speak.
-            # The forbidden phrase check is a safety net; the stage field is the
-            # primary guard (voice service uses stage, not response_text keywords).
-            return response_text
-    return response_text
+
+async def _run_startup_checks():
+    """Run all startup health checks and warm up providers"""
+    global _health_state
+    
+    # Check AI Gateway connectivity
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{settings.AI_GATEWAY_URL}/api/v1/health/live")
+            _health_state["ai_gateway_reachable"] = resp.status_code == 200
+    except Exception as e:
+        logger.warning("ai_gateway_health_check_failed", error=str(e))
+        _health_state["ai_gateway_reachable"] = False
+    
+    # Check LiveKit connectivity
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(settings.LIVEKIT_URL.replace("wss://", "https://").replace("ws://", "http://") + "/health")
+            _health_state["livekit_reachable"] = resp.status_code == 200
+    except Exception as e:
+        logger.warning("livekit_health_check_failed", error=str(e))
+        _health_state["livekit_reachable"] = False
+    
+    # Pre-warm STT and TTS providers
+    try:
+        from app.agent.entrypoint import _create_stt, _create_tts
+        logger.info("warming_stt_provider")
+        stt = _create_stt()
+        _health_state["stt_ready"] = True
+        _health_state["stt_provider"] = settings.STT_PROVIDER or "auto"
+        logger.info("stt_provider_warmed", provider=_health_state["stt_provider"])
+    except Exception as e:
+        logger.error("stt_warmup_failed", error=str(e))
+        _health_state["stt_ready"] = False
+    
+    try:
+        logger.info("warming_tts_provider")
+        tts = _create_tts()
+        _health_state["tts_ready"] = True
+        _health_state["tts_provider"] = settings.TTS_PROVIDER or "auto"
+        logger.info("tts_provider_warmed", provider=_health_state["tts_provider"])
+    except Exception as e:
+        logger.error("tts_warmup_failed", error=str(e))
+        _health_state["tts_ready"] = False
+
+
+# ── Bug 8: Premature Confirmation Guard ───────────────────────────────────────
+from app.agent.guard import premature_confirmation_guard, FORBIDDEN_PREMATURE_PHRASES
 
 
 # ── Agent ─────────────────────────────────────────────────────────────────────
@@ -102,7 +194,13 @@ def premature_confirmation_guard(response_text: str, stage: str) -> str:
 async def entrypoint(ctx: JobContext):
     logger.info("voice_session_starting", room=ctx.room.name)
 
-    # Connect to the LiveKit room (v1.4.2 — no room_options param on connect())
+    # Start health check server in background
+    health_runner = await _run_health_server()
+    
+    # Run startup checks
+    await _run_startup_checks()
+
+    # Connect to the LiveKit room
     await ctx.connect()
 
     # Wait for the frontend user to join so we can read their metadata.
@@ -121,7 +219,7 @@ async def entrypoint(ctx: JobContext):
     session_id = str(uuid.uuid4())
     conversation_history: list = []
 
-    # ── Build STT, TTS, LLM ──────────────────────────────────────────────────
+    # ── Build STT, TTS ──────────────────────────────────────────────────
     # Reuse prewarmed plugins if available
     stt = ctx.proc.userdata.get("stt") or _create_stt()
     tts = ctx.proc.userdata.get("tts") or _create_tts()
@@ -150,26 +248,27 @@ async def entrypoint(ctx: JobContext):
     long_term_buffer: list[str] = []
     flush_task: Optional[asyncio.Task] = None
     
-    INCOMPLETE_UTTERANCE_PATTERNS = [
-        r"^(amount|price|cost|total|the|for|is|and|but|so|rupees|percent|dollars|of|to)\b.{0,30}$",
-        r".*\b(is|are|of|to|for|with)$" # Ends with a connector
-    ]
-
     def _is_incomplete_utterance(text: str) -> bool:
-        """Detect if this is a fragment, not a complete thought."""
+        """Detect obvious fragments and otherwise trust the silence timer."""
         t = text.lower().strip()
-        if not t: return True
-        
-        # Exclude common short but complete thoughts (Bug 12)
-        complete_short_words = {"yes", "no", "ok", "okay", "correct", "wrong", "sure", "cancel", "stop", "confirmed"}
+        if not t:
+            return True
+
+        complete_short_words = {
+            "yes", "no", "ok", "okay", "correct", "wrong", "sure",
+            "cancel", "stop", "confirmed", "proceed", "done",
+        }
         if t in complete_short_words:
             return False
-            
-        if len(t.split()) <= 1: return True
-        
-        import re
-        for p in INCOMPLETE_UTTERANCE_PATTERNS:
-            if re.match(p, t): return True
+
+        words = t.split()
+        if len(words) <= 1:
+            return True
+
+        trailing_connectors = {"and", "or", "but", "for", "to", "of", "with"}
+        if len(words) <= 3 and words[-1] in trailing_connectors:
+            return True
+
         return False
 
     async def _flush_long_term_buffer():
@@ -185,21 +284,25 @@ async def entrypoint(ctx: JobContext):
         """Remove any internal system strings before speaking."""
         if not text:
             return "I hit a snag there. Please try again."
-        
-        blocked_patterns = [
-            r"[A-Z_]{3,}\s+does not support",
-            r"Intent not supported",
-            r"execution_failed",
-            r"gateway_execution",
-            r"Error \d+",
-            r"500 Internal",
+
+        technical_leak_patterns = [
+            r"\b[A-Z][a-zA-Z]+Error\b",
+            r"\bTraceback\b",
+            r"\b[a-z_]{4,}\.[a-z_]{3,}\(",
+            r"\bexecution_failed\b",
+            r"\bgateway_execution\b",
+            r"\bnot implemented\b",
+            r"\bnone\b.*\battribute\b",
+            r"\bhttpstatuserror\b",
+            r"\bkeyerror\b",
+            r"\battributeerror\b",
         ]
-        
+
         import re
-        for pattern in blocked_patterns:
-            if re.search(pattern, text):
-                return "That response was not usable. Please try that again."
-        
+        for pattern in technical_leak_patterns:
+            if re.search(pattern, text, re.IGNORECASE):
+                logger.warning("technical_voice_sanitizer_blocked", pattern=pattern, preview=text[:160])
+                return "I hit a snag there. Could you try again?"
         return text
 
     async def _process_and_say(text: str) -> None:
@@ -221,33 +324,39 @@ async def entrypoint(ctx: JobContext):
                 dest_identities = list(ctx.room.remote_participants.keys())
                 
                 if ui_event:
-                    logger.info("publishing_ui_event_to_room", type=ui_event.get("type"), user_count=len(dest_identities))
-                    await ctx.room.local_participant.publish_data(
-                        json.dumps({
-                            "type": "moneyops_ui_event",
-                            "payload": ui_event
-                        }), 
-                        topic="ui_events",
-                        destination_identities=dest_identities
-                    )
+                    try:
+                        logger.info("publishing_ui_event_to_room", type=ui_event.get("type"), user_count=len(dest_identities))
+                        await ctx.room.local_participant.publish_data(
+                            json.dumps({
+                                "type": "moneyops_ui_event",
+                                "payload": ui_event
+                            }),
+                            topic="ui_events",
+                            destination_identities=dest_identities
+                        )
+                    except Exception as exc:
+                        logger.warning("ui_event_publish_failed", error=str(exc))
 
                 # Update conversation status/transcript
-                await ctx.room.local_participant.publish_data(
-                    json.dumps({
-                        "type": "conversation_update",
-                        "user_text": text,
-                        "response_text": response.get("response_text"),
-                        "intent": response.get("intent"),
-                        "action_result": response.get("action_result"),
-                        "needs_more_info": response.get("needs_more_info", False),
-                        "stage": response.get("stage", "COLLECTING"),
-                        "ui_event": ui_event,
-                        "dev_event": response.get("dev_event"),
-                        "stt_confidence": response.get("stt_confidence", 1.0) # Gateway could also verify
-                    }), 
-                    topic="gateway_results",
-                    destination_identities=dest_identities
-                )
+                try:
+                    await ctx.room.local_participant.publish_data(
+                        json.dumps({
+                            "type": "conversation_update",
+                            "user_text": text,
+                            "response_text": response.get("response_text"),
+                            "intent": response.get("intent"),
+                            "action_result": response.get("action_result"),
+                            "needs_more_info": response.get("needs_more_info", False),
+                            "stage": response.get("stage", "COLLECTING"),
+                            "ui_event": ui_event,
+                            "dev_event": response.get("dev_event"),
+                            "stt_confidence": response.get("stt_confidence", 1.0)
+                        }),
+                        topic="gateway_results",
+                        destination_identities=dest_identities
+                    )
+                except Exception as exc:
+                    logger.warning("gateway_results_publish_failed", error=str(exc))
 
                 response_text = response.get("response_text", "I hit a snag. Please repeat.")
                 intent = response.get("intent", "UNKNOWN")
@@ -260,11 +369,18 @@ async def entrypoint(ctx: JobContext):
 
                 # Bug 8: Apply premature confirmation guard
                 response_text = premature_confirmation_guard(response_text, stage)
+                logger.info(
+                    "gateway_response_ready_for_voice",
+                    stage=stage,
+                    intent=intent,
+                    success=response.get("success"),
+                    response_text=response_text[:200],
+                )
 
                 # Bug 12: Update persistent history for success, EVEN collection stages.
                 # Failed execution turns are NOT written (prevents LLM poisoning).
                 if response.get("success", False) and intent != "ERROR":
-                    conversation_history.append({"role": "user", "content": text, "intent": intent})
+                    conversation_history.append({"role": "user", "content": text})
                     conversation_history.append({"role": "assistant", "content": response_text})
                     if len(conversation_history) > 20:
                         conversation_history[:] = conversation_history[-20:]
@@ -273,6 +389,10 @@ async def entrypoint(ctx: JobContext):
                     logger.warning("gateway_execution_failed_history_not_updated", intent=intent)
 
                 safe_response_text = sanitize_for_voice(response_text)
+                logger.info(
+                    "speaking_voice_response",
+                    response_text=safe_response_text[:200],
+                )
                 await session.say(safe_response_text, allow_interruptions=True)
                 
                 # Check for follow-ups that arrived while we were processing
@@ -286,7 +406,7 @@ async def entrypoint(ctx: JobContext):
                 await session.say("I hit a connection issue. Please try again.")
 
     async def _debounce_timer():
-        """Wait for silence then trigger processing."""
+        """Wait for silence then trigger processing. 600ms / 0.6 seconds."""
         await asyncio.sleep(settings.TURN_DETECTION_DELAY)
         if transcript_buffer:
             combined = " ".join(transcript_buffer)
@@ -330,7 +450,7 @@ async def entrypoint(ctx: JobContext):
              confidence = ev.confidence
         elif hasattr(ev, "alternatives") and ev.alternatives:
              confidence = ev.alternatives[0].confidence
-             
+              
         logger.info("utterance_received", text=text, confidence=confidence)
         
         if len(text.strip()) < 2:
@@ -359,8 +479,6 @@ async def entrypoint(ctx: JobContext):
         agent=Agent(instructions="MoneyOps Voice Agent"),
         room_input_options=RoomInputOptions(
             # Prevent session from ending after replying, so user can follow up
-            # (although standard attribute might be different depending on core library version, 
-            # this prevents default close)
         ),
     )
 
@@ -457,35 +575,189 @@ def _extract_user_context(ctx: JobContext) -> dict:
 
 
 def _create_tts():
-    """Try requested provider, or fall back to Groq if requested or if Cartesia fails."""
-    provider = settings.TTS_PROVIDER.lower()
-    
-    if provider == "cartesia" and HAS_CARTESIA and settings.CARTESIA_API_KEY:
-        try:
-            tts = _cartesia_plugin.TTS(api_key=settings.CARTESIA_API_KEY)
-            logger.info("tts_provider", provider="cartesia")
-            return tts
-        except Exception as e:
-            logger.warning("cartesia_init_failed", error=str(e), note="Falling back to Groq")
+    """Build a TTS provider, preferring a LiveKit fallback adapter when possible."""
+    provider = (settings.TTS_PROVIDER or "auto").strip().lower()
+    fallback_order = _provider_order(
+        provider,
+        settings.TTS_FALLBACK_ORDER,
+        default_order=["elevenlabs", "deepgram", "cartesia", "groq"],
+    )
 
-    # Fallback/Default: Groq Orpheus
-    logger.info("tts_provider", provider="groq-orpheus")
-    return groq.TTS(model="canopylabs/orpheus-v1-english", voice="autumn")
+    providers = []
+    for candidate in fallback_order:
+        tts = _build_tts_provider(candidate)
+        if tts is not None:
+            providers.append((candidate, tts))
+
+    if not providers:
+        raise RuntimeError(
+            "No working TTS provider is configured. "
+            "Set ELEVENLABS_API_KEY, DEEPGRAM_API_KEY, CARTESIA_API_KEY, or enable Groq fallback."
+        )
+
+    if len(providers) == 1:
+        selected_provider, selected_tts = providers[0]
+        logger.info("tts_provider_selected", provider=selected_provider, fallback_chain=fallback_order)
+        return selected_tts
+
+    selected_names = [name for name, _ in providers]
+    logger.info(
+        "tts_fallback_adapter_selected",
+        providers=selected_names,
+        fallback_chain=fallback_order,
+    )
+    return livekit_tts.FallbackAdapter(tts=[provider_tts for _, provider_tts in providers])
 
 
 def _create_stt():
-    """Try AssemblyAI first, fall back to Groq Whisper."""
-    if HAS_ASSEMBLYAI and settings.ASSEMBLYAI_API_KEY:
-        try:
-            # AssemblyAI for low-latency STT
-            stt = _assemblyai_plugin.STT(api_key=settings.ASSEMBLYAI_API_KEY)
-            logger.info("stt_provider", provider="assemblyai")
-            return stt
-        except Exception as e:
-            logger.warning("assemblyai_init_failed", error=str(e))
+    """Choose the first working STT provider from explicit provider or fallback order."""
+    provider = (settings.STT_PROVIDER or "auto").strip().lower()
+    fallback_order = _provider_order(
+        provider,
+        settings.STT_FALLBACK_ORDER,
+        default_order=["deepgram", "assemblyai", "groq"],
+    )
 
-    logger.info("stt_provider", provider="groq-whisper")
-    return groq.STT()
+    for candidate in fallback_order:
+        stt = _build_stt_provider(candidate)
+        if stt is not None:
+            logger.info("stt_provider_selected", provider=candidate, fallback_chain=fallback_order)
+            return stt
+
+    raise RuntimeError(
+        "No working STT provider is configured. "
+        "Set DEEPGRAM_API_KEY, ASSEMBLYAI_API_KEY, or use Groq fallback."
+    )
+
+
+def _provider_order(primary: str, raw_order: str, default_order: list[str]) -> list[str]:
+    if primary and primary != "auto":
+        return [primary]
+
+    providers: list[str] = []
+    for item in (raw_order or "").split(","):
+        normalized = item.strip().lower()
+        if normalized and normalized not in providers:
+            providers.append(normalized)
+
+    for item in default_order:
+        if item not in providers:
+            providers.append(item)
+
+    return providers
+
+
+def _build_tts_provider(provider: str):
+    if provider == "elevenlabs":
+        api_key = settings.ELEVENLABS_API_KEY or settings.ELEVEN_API_KEY
+        if not (HAS_ELEVENLABS and api_key):
+            logger.warning(
+                "tts_provider_unavailable",
+                provider=provider,
+                has_plugin=HAS_ELEVENLABS,
+                has_api_key=bool(api_key),
+            )
+            return None
+        try:
+            return _elevenlabs_plugin.TTS(
+                api_key=api_key,
+                model=settings.ELEVENLABS_TTS_MODEL,
+                voice_id=settings.ELEVENLABS_VOICE_ID,
+            )
+        except Exception as exc:
+            logger.warning("elevenlabs_init_failed", error=str(exc))
+            return None
+
+    if provider == "deepgram":
+        if not (HAS_DEEPGRAM and settings.DEEPGRAM_API_KEY):
+            logger.warning(
+                "tts_provider_unavailable",
+                provider=provider,
+                has_plugin=HAS_DEEPGRAM,
+                has_api_key=bool(settings.DEEPGRAM_API_KEY),
+            )
+            return None
+        try:
+            return _deepgram_plugin.TTS(
+                api_key=settings.DEEPGRAM_API_KEY,
+                model=settings.DEEPGRAM_TTS_MODEL,
+            )
+        except Exception as exc:
+            logger.warning("deepgram_tts_init_failed", error=str(exc))
+            return None
+
+    if provider == "cartesia":
+        if not (HAS_CARTESIA and settings.CARTESIA_API_KEY):
+            logger.warning(
+                "tts_provider_unavailable",
+                provider=provider,
+                has_plugin=HAS_CARTESIA,
+                has_api_key=bool(settings.CARTESIA_API_KEY),
+            )
+            return None
+        try:
+            return _cartesia_plugin.TTS(api_key=settings.CARTESIA_API_KEY)
+        except Exception as exc:
+            logger.warning("cartesia_init_failed", error=str(exc))
+            return None
+
+    if provider == "groq":
+        logger.warning(
+            "tts_provider_degraded_mode",
+            provider="groq",
+            note="Using Groq TTS as last-resort emergency fallback only.",
+        )
+        logger.warning(
+            "groq_tts_terms_may_be_required",
+            model="canopylabs/orpheus-v1-english",
+            acceptance_url="https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english",
+        )
+        return groq.TTS(model="canopylabs/orpheus-v1-english", voice="autumn")
+
+    logger.warning("tts_provider_unknown", provider=provider)
+    return None
+
+
+def _build_stt_provider(provider: str):
+    if provider == "deepgram":
+        if not (HAS_DEEPGRAM and settings.DEEPGRAM_API_KEY):
+            logger.warning(
+                "stt_provider_unavailable",
+                provider=provider,
+                has_plugin=HAS_DEEPGRAM,
+                has_api_key=bool(settings.DEEPGRAM_API_KEY),
+            )
+            return None
+        try:
+            return _deepgram_plugin.STTv2(
+                api_key=settings.DEEPGRAM_API_KEY,
+                model=settings.DEEPGRAM_STT_MODEL,
+                eager_eot_threshold=settings.DEEPGRAM_STT_EAGER_EOT_THRESHOLD,
+            )
+        except Exception as exc:
+            logger.warning("deepgram_stt_init_failed", error=str(exc))
+            return None
+
+    if provider == "assemblyai":
+        if not (HAS_ASSEMBLYAI and settings.ASSEMBLYAI_API_KEY):
+            logger.warning(
+                "stt_provider_unavailable",
+                provider=provider,
+                has_plugin=HAS_ASSEMBLYAI,
+                has_api_key=bool(settings.ASSEMBLYAI_API_KEY),
+            )
+            return None
+        try:
+            return _assemblyai_plugin.STT(api_key=settings.ASSEMBLYAI_API_KEY)
+        except Exception as exc:
+            logger.warning("assemblyai_init_failed", error=str(exc))
+            return None
+
+    if provider == "groq":
+        return groq.STT()
+
+    logger.warning("stt_provider_unknown", provider=provider)
+    return None
 
 
 def prewarm(proc: JobProcess):
@@ -496,7 +768,8 @@ def prewarm(proc: JobProcess):
 
 
 # ── Entry ─────────────────────────────────────────────────────────────────────
-if __name__ == "__main__":
+def main():
+    """Main entry point for voice service worker."""
     logger.info(
         "starting_voice_service",
         app_name=settings.APP_NAME,
@@ -509,3 +782,7 @@ if __name__ == "__main__":
             prewarm_fnc=prewarm
         )
     )
+
+
+if __name__ == "__main__":
+    main()

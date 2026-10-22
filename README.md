@@ -1,117 +1,93 @@
-# 💸 MoneyOps: Intelligent Financial Orchestration
+# MoneyOps Financial SaaS Platform
 
-> **Status**: Phase 5 Complete (Smart CRM & Market Intelligence) 🚀
-> **Architecture**: Distributed AI Microservices with Founder Intelligence Layer
+Intelligent finance orchestration platform with AI agents, voice-to-action pipeline, and multi-tenant architecture.
 
-MoneyOps is a next-generation financial platform that orchestrates **AI Agents** to handle invoicing, payments, CRM, and business intelligence via **Voice** and **Chat** interfaces. It leverages a "CEO Brain" architecture to go beyond simple CRUD operations.
+## Architecture Overview
 
----
+| Service | Framework | Port | Description |
+|:---|:---|:---:|:---|
+| **Frontend** | React + Vite + Tailwind | 5173 | Admin dashboard with AI workspace, voice controls |
+| **API Gateway** | Spring Cloud Gateway (Java 17) | 8002 | JWT auth, rate limiting, tenant isolation, routing |
+| **Backend Core** | Spring Boot (Java 17) | 8000 | REST + gRPC + JPA + MongoDB dual-write |
+| **AI Gateway** | FastAPI (Python) | 8005 | Multi-agent orchestrator, LLM multi-provider, semantic cache |
+| **Voice Service** | LiveKit Agents (Python) | 5001 | WebRTC, STT/TTS, VAD, voice-to-action pipeline |
 
-## 🏗️ System Architecture
+## Quick Start
 
-```mermaid
-flowchart TB
-    classDef default font-size:16px,padding:8px;
-    classDef subgraphTitle font-size:18px,font-weight:bold;
+```bash
+# Prerequisites
+# Java 17, Python 3.10+, Node 18+, PostgreSQL (Neon), MongoDB Atlas, Redis
 
-    subgraph ClientLayer [Client Layer]
-        direction LR
-        WebApp[Web App - React]
-        LiveKitVoice[Voice Interface - LiveKit]
-    end
+# 1. Environment
+cp .env.example .env
+# Edit .env with your API keys
 
-    subgraph APIGatewayLayer [API Gateway - Spring Boot]
-        direction TB
-        APIGateway[Cloud Gateway] --> RateLimiter[Redis Rate Limiter] & Auth[JWT / Clerk Validation]
-    end
+# 2. Install dependencies
+cd MoneyOps/Frontend && npm install
+cd ../backend && ./mvnw clean install -DskipTests
+cd ../api-gateway && ./mvnw clean install -DskipTests
+cd ../ai-gateway && pip install -r requirements.txt
+cd ../voice-service && pip install -r requirements.txt
 
-    subgraph VoiceServiceLayer [Voice Service - Python/LiveKit]
-        direction LR
-        LiveKitAgent[LiveKit Framework] --> VAD[Silero VAD] & STT[AssemblyAI/Groq] & TTS[Cartesia/Groq]
-    end
-
-    subgraph AIGatewayLayer [AI Gateway - FastAPI]
-        direction TB
-        Intent[Intent Classifier] --> AgentRouter[Agent Router] 
-        AgentRouter --> AgentsBox[Agents: Finance, Sales, Compliance, Market, Orchestrator]
-        AgentsBox --> SessionMgr[Session Manager - Redis]
-    end
-
-    subgraph BackendCoreLayer [Backend Core - Spring Boot]
-        direction TB
-        CoreServices[OrgAdmin, Invoice, Client, Onboarding Services]
-        Intelligence[Founder Intelligence Layer]
-        CoreServices -->|Lead Scoring| Intelligence
-    end
-
-    subgraph DataLayer [Data Layer]
-        direction LR
-        MongoDB[(MongoDB Atlas)]
-        RedisCache[(Redis - Cache/Sessions)]
-        KafkaBus{Kafka Event Bus}
-    end
-
-    subgraph ExternalAPIs [External Integrations]
-        direction LR
-        Groq[Groq LLM]
-        Tavily[Tavily Search]
-        LiveKitCloud[LiveKit RTC Cloud]
-    end
-
-    %% Optimized Cross-Connections to avoid spreading
-    WebApp -->|HTTPS| APIGateway
-    LiveKitVoice -->|WebRTC| LiveKitCloud <--> LiveKitAgent
-    
-    APIGateway --> BackendCoreLayer & AIGatewayLayer
-    LiveKitAgent -->|Intercept| AIGatewayLayer
-    
-    AgentsBox -->|Synthesis| Groq
-    AgentsBox -->|Search| Tavily
-    
-    BackendCoreLayer --> MongoDB & RedisCache & KafkaBus
-    AIGatewayLayer --> RedisCache
+# 3. Start services (from repo root)
+.\start.ps1
 ```
 
----
+## Agent System
 
-## 🧠 Data Flow & Intelligence Pipeline
+The AI Gateway runs **5 domain executors** coordinated by a **Master Orchestrator (CEO Agent)**:
 
-1. **Transcript Interception**: Speech is captured via LiveKit, transcribed (AssemblyAI/Groq), and intercepted by the `Voice Service`.
-2. **Intent Classification**: The `AI Gateway` classifies input into Operational, Strategic, or Conversational intents using Llama 3.3.
-3. **Founder Enrichment**: For actions like `CLIENT_CREATE`, the system automatically:
-    - Infers industry and business type.
-    - Calculates a Lead Score (CEO-level value assessment).
-    - Generates Smart Notes for CRM (pitch angles, ESG compliance).
-4. **Backend Execution**: Core services update MongoDB and broadcast events via Kafka.
-5. **CEO Summary**: The `Orchestrator` synthesizes data from Finance, Market, and Compliance agents to provide an actionable voice response.
+| Executor | Role | Key Tools |
+|:---|:---|:---|
+| **FinanceOps** | Invoices, payments, expenses | `create_invoice`, `record_payment`, `get_financial_summary` |
+| **Compliance** | GST, TDS, tax compliance | `check_compliance`, `get_compliance_status` |
+| **Collections** | Overdue reminders, follow-ups | `send_collection_reminder`, `get_overdue_action_plan` |
+| **TReDS** | Invoice discounting, working capital | `get_invoice_discounting_offers` |
+| **Growth** | Forecast, churn, upsell | `get_cash_flow_forecast`, `get_growth_opportunities` |
 
----
+### AgentOS Framework
+- Message bus for inter-agent communication
+- Decision engine for strategic planning
+- Governance for policy enforcement
+- Audit registry for execution tracing
+- Memory (Pinecone + Redis) for cross-session state
 
-## 🚀 System Components
+## Voice Pipeline
 
-| Service | Tech Stack | Description |
-| :--- | :--- | :--- |
-| **Backend Core** | Java 17, Spring Boot, MongoDB | REST API, Business Logic, Organization Isolation |
-| **API Gateway** | Spring Cloud Gateway, Redis | Traffic Routing, Auth, Rate Limiting |
-| **AI Gateway** | Python, FastAPI, Groq | multi-Agent Orchestration, Tool Registry, LLM Synthesis |
-| **Voice Service** | Python, LiveKit Agents | Real-time Voice I/O with VAD-split utterance buffering |
-| **Frontend** | React, LiveKit SDK | Intelligent Web Dashboard & Voice UI |
+```
+User > LiveKit > VAD (Silero) > STT (Deepgram/Groq) > AI Gateway
+  > Master Orchestrator > Domain Executor > Backend
+  > Response > TTS (ElevenLabs/Deepgram) > User
+```
 
----
+The voice-service handles only audio I/O; all business logic is in the AI Gateway.
 
-## 🛠️ Technology Stack & Third-party APIs
+## Authentication
 
-- **LLM**: Groq (Llama 3.3 70B Versatile)
-- **Voice**: LiveKit (Cloud), AssemblyAI (STT), Cartesia (TTS), Silero (VAD)
-- **Search**: Tavily (Market Intelligence), SearchAPI
-- **Auth**: Clerk (Identity & Organization Management)
-- **Database**: MongoDB (Persistence), Redis (Context & Rate Limiting)
-- **Infrastructure**: Kafka (Event Bus), Docker Compose
+- **JWT**: Custom token-based auth with configurable expiry
+- **OAuth2**: Google OAuth2 login with redirect flow
+- **Service Tokens**: Internal service-to-service authentication
+- **Multi-Tenant**: Org-scoped data isolation via X-Org-Id
 
----
+## Data Stores
 
-## 📚 Documentation
+| Store | Usage |
+|:---|:---|
+| PostgreSQL (Neon) | JPA entities, Flyway migrations |
+| MongoDB Atlas | Document storage for flexible schemas |
+| Redis | Session state, rate limiting, job queue |
+| Pinecone | Semantic cache for LLM queries |
 
-- **[Architecture Deep Dive](docs/architecture.md)**: Original design document. (Legacy reference)
-- **[Troubleshooting](docs/troubleshooting_and_tradeoffs.md)**: Decisions on UUID representation and VAD split handling.
-- **[Testing Results](docs/test_results.md)**: Latest pipeline verification.
+## CI/CD
+
+GitHub Actions workflows for backend, api-gateway, ai-gateway, and frontend with:
+- Build & test
+- Docker image build & push
+- Multi-service integration tests
+
+## Documentation
+
+- `docs/architecture.md` - Full system architecture
+- `docs/MoneyOps_Database_Schema.md` - Database schema reference
+- `docs/test_endpoints.md` - API endpoint reference
+- `docs/enterprise_upgrade_guide.md` - Production hardening guide

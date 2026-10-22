@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { useUser } from "@clerk/clerk-react";
+import { api } from "@/lib/api";
+import { useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { Loader2 } from "lucide-react";
 
@@ -18,7 +19,7 @@ export default function InviteAcceptPage() {
 
         if (!isSignedIn) {
             toast.info("Please sign in to accept the invitation");
-            navigate("/sign-up");
+            navigate("/auth/sign-up");
             return;
         }
 
@@ -26,20 +27,10 @@ export default function InviteAcceptPage() {
 
         const handleAccept = async () => {
             try {
-                const res = await fetch(`/api/invites/accept/${token}`, {
-                    method: "POST",
-                    headers: {
-                        "X-User-Id": internalUserId
-                    }
-                });
-
-                if (!res.ok) {
-                    const data = await res.json().catch(() => ({}));
-                    throw new Error(data.message || "Failed to accept invite or invite expired.");
-                }
+                await api.post(`/api/invites/accept/${token}`);
 
                 toast.success("Successfully joined the organization!");
-                navigate("/teams");
+                navigate("/team");
                 
             } catch (err) {
                 setStatus("error");
@@ -66,7 +57,7 @@ export default function InviteAcceptPage() {
                 <div className="mo-card max-w-md w-full text-center">
                     <h2 className="text-xl font-bold text-red-500 mb-2">Invalid Invite</h2>
                     <p className="text-[#A0A0A0] mb-6">{errorMsg}</p>
-                    <button onClick={() => navigate("/")} className="mo-btn-primary w-full justify-center">Go to Dashboard</button>
+                    <button onClick={() => navigate("/dashboard")} className="mo-btn-primary w-full justify-center">Go to Dashboard</button>
                 </div>
             </div>
         );

@@ -1,13 +1,14 @@
 // src/main/java/com/moneyops/auth/security/JwtFilter.java
 package com.moneyops.auth.security;
 
+import com.moneyops.jpa.entity.UserEntity;
+import com.moneyops.jpa.repository.UserJpaRepository;
 import com.moneyops.shared.utils.OrgContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Optional;
 
 @Component
 @Slf4j
@@ -27,7 +29,7 @@ public class JwtFilter extends OncePerRequestFilter {
     private JwtProvider jwtProvider;
 
     @Autowired
-    private com.moneyops.users.repository.UserRepository userRepository;
+    private UserJpaRepository userJpaRepository;
 
     @Autowired
     private UserDetailsService userDetailsService;
@@ -36,8 +38,6 @@ public class JwtFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        // If already authenticated (e.g. by ServiceTokenFilter for internal service calls),
-        // skip JWT processing entirely to avoid double-authentication or false 403 errors.
         if (SecurityContextHolder.getContext().getAuthentication() != null
                 && SecurityContextHolder.getContext().getAuthentication().isAuthenticated()) {
             filterChain.doFilter(request, response);
@@ -57,18 +57,7 @@ public class JwtFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(authentication);
 
             try {
-                // Production-level Security: Derive orgId from User record, not from potentially faked headers.
-                // This ensures multi-tenant isolation is strictly maintained.
-                
-                final String currentUserId = userId;
-
-                // Lookup user by ID first (likely the case for JWT subject)
-                var userOpt = userRepository.findById(currentUserId);
-                
-                // Fallback: look up by clerkId
-                if (userOpt.isEmpty()) {
-                    userOpt = userRepository.findByClerkIdAndDeletedAtIsNull(currentUserId);
-                }
+                Optional<UserEntity> userOpt = userJpaRepository.findById(userId);
 
                 userOpt.ifPresentOrElse(user -> {
                     if (user.getDeletedAt() != null) {
@@ -78,21 +67,9 @@ public class JwtFilter extends OncePerRequestFilter {
                     OrgContext.setUserId(user.getId());
                     if (user.getOrgId() != null) {
                         OrgContext.setOrgId(user.getOrgId());
-                    } else {
-                        // Fallback: Check header if user record hasn't been linked to an org yet
-                        String orgIdHeader = request.getHeader("X-Org-Id");
-                        if (orgIdHeader != null && !orgIdHeader.startsWith("placeholder")) {
-                            OrgContext.setOrgId(orgIdHeader);
-                            log.debug("Assigned orgId {} from header to user {}", orgIdHeader, user.getId());
-                        }
                     }
                 }, () -> {
-                    // If no user record, at least set the userId from token
-                    OrgContext.setUserId(currentUserId);
-                    String orgIdHeader = request.getHeader("X-Org-Id");
-                    if (orgIdHeader != null && !orgIdHeader.startsWith("placeholder")) {
-                        OrgContext.setOrgId(orgIdHeader);
-                    }
+                    OrgContext.setUserId(userId);
                 });
 
                 log.debug("Final context - User: {}, Org: {}", OrgContext.getUserId(), OrgContext.getOrgId());
