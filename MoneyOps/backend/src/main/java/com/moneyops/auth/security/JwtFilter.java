@@ -4,6 +4,7 @@ package com.moneyops.auth.security;
 import com.moneyops.jpa.entity.UserEntity;
 import com.moneyops.jpa.repository.UserJpaRepository;
 import com.moneyops.shared.utils.OrgContext;
+import com.moneyops.shared.utils.RequestContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,6 +57,10 @@ public class JwtFilter extends OncePerRequestFilter {
 
             SecurityContextHolder.getContext().setAuthentication(authentication);
 
+            // Populate request metadata for audit logging
+            RequestContext.setIpAddress(RequestContext.resolveIp(request));
+            RequestContext.setUserAgent(request.getHeader("User-Agent"));
+
             try {
                 Optional<UserEntity> userOpt = userJpaRepository.findById(userId);
 
@@ -76,6 +81,7 @@ public class JwtFilter extends OncePerRequestFilter {
                 filterChain.doFilter(request, response);
             } finally {
                 OrgContext.clear();
+                RequestContext.clear();
             }
         } else {
             // Fallback: If no valid internal token, check for a Clerk ID in headers for development/onboarding flow
@@ -84,6 +90,9 @@ public class JwtFilter extends OncePerRequestFilter {
 
             if (userIdHeader != null) {
                 try {
+                    // Populate request metadata for audit logging
+                    RequestContext.setIpAddress(RequestContext.resolveIp(request));
+                    RequestContext.setUserAgent(request.getHeader("User-Agent"));
                     final String idStr = userIdHeader;
                     var userOpt = userRepository.findByClerkIdAndDeletedAtIsNull(idStr);
                     
@@ -112,6 +121,7 @@ public class JwtFilter extends OncePerRequestFilter {
                     filterChain.doFilter(request, response);
                 } finally {
                     OrgContext.clear();
+                    RequestContext.clear();
                 }
             } else {
                 filterChain.doFilter(request, response);
