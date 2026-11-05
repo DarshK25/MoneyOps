@@ -141,10 +141,17 @@ class BaseExecutor:
         self.role = role
         self.llm = llm_client
         self.backend = get_backend_adapter()
+        
+        # Defensive check - ensure backend was initialized
+        if self.backend is None:
+            logger.error("backend_adapter_init_failed", agent=name, role=role.value)
+            raise RuntimeError(f"Backend adapter failed to initialize for {name}")
+        
         self.identity: Optional[AgentIdentity] = AGENT_IDENTITIES.get(
             AgentRole(role.value) if isinstance(role, AgentRole) else role
         )
         self._start_time: float = 0.0
+        logger.info("executor_initialized", agent=name, role=role.value, backend_ready=True)
 
     async def _ensure_registered(self):
         """Idempotent AgentOS registration. Safe to call multiple times."""
@@ -391,9 +398,15 @@ class FinanceExecutor(BaseExecutor):
 
         except Exception as e:
             state.errors.append(f"{self.name}: {str(e)}")
-            logger.error("finance_executor_error", error=str(e), org_id=org_id, trace_id=get_trace_id())
+            logger.error("finance_executor_error", error=str(e), org_id=org_id, trace_id=get_trace_id(), exc_info=True)
             duration_ms = (time.time() - self._start_time) * 1000
             await self._audit("execute", "", str(e), False, duration_ms, error=str(e), org_id=org_id)
+            # Ensure we have a response even on exception
+            state.agent_outputs[self.name] = {
+                "success": False,
+                "operation": "execution_error",
+                "response": f"I hit an error processing that request: {str(e)}. Please try again or rephrase.",
+            }
 
         return state
 
@@ -575,6 +588,11 @@ Return JSON:
 
     async def _check_balance(self, state: ExecutionState) -> Dict[str, Any]:
         try:
+            # Defensive check for backend availability
+            if self.backend is None:
+                logger.error("backend_unavailable_in_check_balance", agent=self.name)
+                return {"success": False, "response": "Backend service is temporarily unavailable. Please try again."}
+            
             metrics_resp = await self.backend.get_finance_metrics(
                 state.business_id, state.org_id, state.user_id
             )
@@ -623,6 +641,11 @@ Return JSON:
 
     async def _get_financial_summary(self, state: ExecutionState) -> Dict[str, Any]:
         try:
+            # Defensive check for backend availability
+            if self.backend is None:
+                logger.error("backend_unavailable_in_financial_summary", agent=self.name)
+                return {"success": False, "response": "Backend service is temporarily unavailable. Please try again."}
+            
             results = await asyncio.gather(
                 self.backend.get_finance_metrics(state.business_id, state.org_id, state.user_id),
                 self.backend._request("GET", "/api/invoices", org_id=state.org_id, user_id=state.user_id),
@@ -785,17 +808,35 @@ Return JSON: {{"amount": numeric, "gst_rate": 5|12|18|28}}"""
                 elif isinstance(deadlines_data, list):
                     deadlines = deadlines_data
 
+            rag_chunk_count = 0
+            rag_context = ""
+            rag_source = "none"
             if deadlines:
+                focus = f"GST filing deadline {deadlines[0].get('name', '')}" if deadlines else "GST compliance rules"
+
+                # Tier 1: RAG knowledge base (Pinecone `knowledge-base` namespace)
                 try:
-                    rules = await agent_memory.search_compliance(
-                        query=f"GST filing deadline {deadlines[0].get('name', '')}" if deadlines else "GST compliance rules",
-                        top_k=3
-                    )
-                    if rules:
-                        rag_context = "\nRELEVANT RULES:\n" + "\n".join([f"- {r['text'][:200]}" for r in rules])
+                    from app.rag.retriever import rag_retriever
+                    grounding = await rag_retriever.ground_answer(focus, state.org_id, top_k=3)
                 except Exception as e:
-                    logger.warning("compliance_rag_search_failed", error=str(e))
-                    rag_context = "\n(Compliance knowledge base unavailable - check Pinecone configuration)"
+                    logger.warning("compliance_rag_pipeline_failed", error=str(e))
+                    grounding = {"available": False, "grounding": ""}
+
+                if grounding.get("available") and grounding.get("grounding"):
+                    rag_context = "\nRELEVANT RULES (knowledge base):\n" + grounding["grounding"]
+                    rag_chunk_count = len(grounding.get("citations", []))
+                    rag_source = "knowledge-base"
+                else:
+                    # Tier 2: legacy agent-memory compliance namespace
+                    try:
+                        rules = await agent_memory.search_compliance(query=focus, top_k=3)
+                        if rules:
+                            rag_context = "\nRELEVANT RULES:\n" + "\n".join([f"- {r['text'][:200]}" for r in rules])
+                            rag_chunk_count = len(rules)
+                            rag_source = "agent-memory"
+                    except Exception as e:
+                        logger.warning("compliance_rag_search_failed", error=str(e))
+                        rag_context = "\n(Compliance knowledge base unavailable - check Pinecone configuration)"
 
             if not deadlines:
                 return {"success": True, "operation": "compliance_check",
@@ -803,10 +844,11 @@ Return JSON: {{"amount": numeric, "gst_rate": 5|12|18|28}}"""
 
             items = [f"{d.get('name', 'Deadline')}: due {d.get('dueDate', 'TBD')}" for d in deadlines[:5]]
             agent_memory.store_business(state.org_id, f"compliance_check_{int(time.time())}", {
-                "deadlines": items, "rag_rules_found": len(rules) if rules else 0,
+                "deadlines": items, "rag_rules_found": rag_chunk_count, "rag_source": rag_source,
             })
             return {"success": True, "operation": "compliance_check",
-                    "response": f"Upcoming: {'; '.join(items)}" + rag_context}
+                    "response": f"Upcoming: {'; '.join(items)}" + rag_context,
+                    "rag_source": rag_source}
         except Exception as e:
             return {"success": False, "response": f"Compliance check error: {str(e)}"}
 

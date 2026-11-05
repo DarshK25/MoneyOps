@@ -589,6 +589,7 @@ def get_backend_adapter(auth_token: Optional[str] = None) -> BackendHttpAdapter:
     if auth_token:
         return BackendHttpAdapter(auth_token=auth_token)
     if _backend_adapter_instance is None:
+        logger.info("initializing_backend_adapter_singleton")
         _backend_adapter_instance = BackendHttpAdapter(auth_token=auth_token)
     elif auth_token:
         _backend_adapter_instance.set_auth_token(auth_token)

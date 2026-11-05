@@ -143,6 +143,12 @@ class MasterOrchestrator:
             AgentRole.GROWTH: GrowthExecutor(),
         }
         self.backend = get_backend_adapter()
+        
+        # Defensive check - ensure backend was initialized
+        if self.backend is None:
+            logger.error("backend_adapter_init_failed", orchestrator="master_orchestrator")
+            raise RuntimeError("Backend adapter failed to initialize for MasterOrchestrator")
+        
         self.llm = llm_client
         self.identity = CEO_AGENT_IDENTITY
         self._morning_briefings: Dict[str, Dict[str, Any]] = {}
@@ -306,6 +312,14 @@ class MasterOrchestrator:
             primary_executor = self.executors.get(executor_role)
             primary_output = all_agent_outputs.get(primary_executor.name, {})
 
+            # Ensure we have a message even if primary_output is empty
+            if not primary_output:
+                primary_output = {
+                    "success": False,
+                    "response": "I wasn't able to process that request. Please try rephrasing or check if all services are running.",
+                    "operation": "no_output"
+                }
+
             cross_agent_data = {}
             if len(agents_run) > 1:
                 for agent_name, output in all_agent_outputs.items():
@@ -314,7 +328,7 @@ class MasterOrchestrator:
 
             response = {
                 "success": not errors and primary_output.get("success", True),
-                "message": primary_output.get("response") or primary_output.get("message", "Operation completed"),
+                "message": primary_output.get("response") or primary_output.get("message") or "I wasn't able to complete that request.",
                 "agent_type": executor_role.value,
                 "executor": primary_executor.name,
                 "data": primary_output,
