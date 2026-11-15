@@ -10,6 +10,7 @@ from enum import Enum
 from dataclasses import dataclass, field
 import time
 import uuid
+import traceback
 
 from app.voice_processor import voice_processor, VoiceContext
 from app.utils.logger import get_logger
@@ -91,6 +92,20 @@ async def process_voice(request: VoiceProcessRequest, fastapi_request: Request):
                     user_id=request.user_id,
                     text_preview=request.text[:50])
 
+        # Validate org_id and user_id early
+        if not request.org_id or not request.user_id:
+            logger.error("authentication_context_missing",
+                        user_id=request.user_id,
+                        org_id=request.org_id,
+                        session_id=request.session_id)
+            return {
+                "response_text": "Authentication context missing",
+                "intent": "ERROR",
+                "success": False,
+                "stage": "FAILED",
+                "needs_more_info": False,
+            }
+
         # Fragment guard - single words that are meaningless
         fragment_words = {"and", "or", "the", "a", "is", "to", "of", "in", "it", "i", "you", "we"}
         if len(request.text.split()) <= 1 and request.text.lower().strip() in fragment_words:
@@ -167,10 +182,21 @@ async def process_voice(request: VoiceProcessRequest, fastapi_request: Request):
         }
 
     except Exception as e:
-        logger.error("voice_process_failed", error=str(e), exc_info=True)
+        error_message = str(e)
+        error_preview = error_message[:100] if error_message else "Unknown error"
+        
+        logger.error("voice_process_failed", 
+                    error=error_message,
+                    error_preview=error_preview,
+                    user_id=request.user_id if request else None,
+                    org_id=request.org_id if request else None,
+                    session_id=request.session_id if request else None,
+                    traceback=traceback.format_exc(),
+                    exc_info=True)
+        
         # Always return 200 even on errors — returning 500 causes voice service to retry
         return {
-            "response_text": "I hit a snag on that request. Please try again.",
+            "response_text": f"I hit a snag on that request: {error_preview}. Please try again.",
             "success": False,
             "intent": "ERROR",
             "confidence": 0.0,
@@ -251,7 +277,13 @@ async def process_voice_dialog_response(request: VoiceDialogResponseRequest):
             "message": f"Unsupported dialog: {request.dialog_id}",
         }
     except Exception as e:
-        logger.error("voice_dialog_response_failed", error=str(e), exc_info=True)
+        error_message = str(e)
+        logger.error("voice_dialog_response_failed", 
+                    error=error_message,
+                    session_id=request.session_id if request else None,
+                    dialog_id=request.dialog_id if request else None,
+                    traceback=traceback.format_exc(),
+                    exc_info=True)
         return {
             "success": False,
             "message": "I couldn't update that draft right now.",

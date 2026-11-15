@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Query, HTTPException
+from fastapi import APIRouter, Header, Query, HTTPException
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any
 import time
 
 from app.cache.semantic_cache import semantic_cache
 from app.cache.benchmark import cache_benchmark, BENCHMARK_QUERY_SETS
+from app.cache.latency_benchmark import run_latency_benchmark
 from app.llm.multi_provider import llm_client
 from app.utils.logger import get_logger
 
@@ -55,6 +56,19 @@ class BenchmarkResponse(BaseModel):
     error: Optional[str] = None
 
 
+class LatencyBenchmarkRequest(BaseModel):
+    total_requests: int = Field(default=1000, ge=2, le=5000)
+    cold_ratio: float = Field(default=0.2, ge=0.05, le=0.9)
+    concurrency: int = Field(default=8, ge=1, le=32)
+    max_tokens: int = Field(default=300, ge=1, le=1000)
+
+
+class LatencyBenchmarkResponse(BaseModel):
+    success: bool
+    report: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+
+
 @router.get("/health", response_model=CacheStatusResponse)
 async def cache_health():
     """Check cache system health"""
@@ -96,14 +110,16 @@ async def clear_cache_stats():
 
 
 @router.post("/set", response_model=CacheManualSetResponse)
-async def manual_cache_set(request: CacheManualSetRequest):
-    """Manually populate a cache entry"""
+async def manual_cache_set(request: CacheManualSetRequest,
+                           x_org_id: Optional[str] = Header(default=None)):
+    """Manually populate a cache entry (org-scoped via X-Org-Id)"""
     success = await semantic_cache.set(
         query=request.query,
         response=request.response,
         provider=request.provider,
         tokens_used=request.tokens_used,
         latency_ms=request.latency_ms,
+        org_id=x_org_id,
     )
     return CacheManualSetResponse(
         success=success,
@@ -112,10 +128,11 @@ async def manual_cache_set(request: CacheManualSetRequest):
 
 
 @router.post("/query")
-async def cache_query(query: str = Query(..., description="Query to check against cache")):
+async def cache_query(query: str = Query(..., description="Query to check against cache"),
+                      x_org_id: Optional[str] = Header(default=None)):
     """Check if a query would hit the cache (without calling LLM)"""
     start = time.time()
-    cached = await semantic_cache.get(query)
+    cached = await semantic_cache.get(query, org_id=x_org_id)
     lookup_ms = (time.time() - start) * 1000
     if cached:
         return {
@@ -178,3 +195,29 @@ async def list_benchmark_queries():
             for qs in BENCHMARK_QUERY_SETS
         ],
     }
+
+
+@router.post("/latency-benchmark", response_model=LatencyBenchmarkResponse)
+async def run_latency_benchmark_endpoint(request: LatencyBenchmarkRequest = None):
+    """Run the end-to-end latency benchmark (real LLM calls, cold vs warm).
+
+    Cold phase bypasses the cache entirely (skip_cache=True). Warm phase
+    replays identical queries through the normal pipeline so they hit the
+    cache. Returns honest p50/p90/p95/p99 measurements for both phases.
+    Default: 1000 requests (200 cold + 800 warm) at concurrency 8.
+    """
+    if not llm_client or not llm_client.providers:
+        raise HTTPException(status_code=503, detail="No LLM providers configured")
+
+    try:
+        report = await run_latency_benchmark(
+            total_requests=request.total_requests if request else 1000,
+            cold_ratio=request.cold_ratio if request else 0.2,
+            concurrency=request.concurrency if request else 8,
+            max_tokens=request.max_tokens if request else 100,
+            progress=False,
+        )
+        return LatencyBenchmarkResponse(success=True, report=report)
+    except Exception as e:
+        logger.error("latency_benchmark_failed", error=str(e))
+        return LatencyBenchmarkResponse(success=False, error=str(e))

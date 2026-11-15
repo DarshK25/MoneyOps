@@ -228,12 +228,12 @@ class MultiProviderClient:
         # Check semantic cache for non-tool queries
         cached_response = None
         last_user_msg = None
-        if not tools and not skip_cache and not response_format:
+        if not tools and not response_format:
             for msg in reversed(messages):
                 if msg.get("role") == "user":
                     last_user_msg = msg.get("content", "")
                     break
-            if last_user_msg:
+            if last_user_msg and not skip_cache:
                 try:
                     from app.cache.semantic_cache import semantic_cache
                     cached_entry = await semantic_cache.get(last_user_msg)

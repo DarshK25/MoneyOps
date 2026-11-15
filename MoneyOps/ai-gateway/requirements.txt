@@ -9,6 +9,7 @@ python-dotenv>=1.0.0
 tenacity>=8.2.3
 structlog>=24.1.0
 redis>=5.0.1
+pymongo>=4.6.0  # durable agent audit trail + agent memory MongoStore
 python-jose[cryptography]>=3.3.0
 passlib[bcrypt]>=1.7.4
 python-multipart>=0.0.6
@@ -40,4 +41,4 @@ pytest-cov>=4.1.0
 black>=23.12.1
 ruff>=0.1.9
 mypy>=1.8.0
-pinecone==5.4.2
+pinecone[pinecone-plugin-inference]==10.3.0

@@ -123,7 +123,7 @@ class BackendHttpAdapter:
 
     async def _try_grpc(self, grpc_func, *args, fallback_func=None, **kwargs) -> BackendResponse:
         """Try gRPC call, fall back to HTTP on failure."""
-        if self._grpc_enabled:
+        if self._grpc_enabled and grpc_func is not None:
             try:
                 result = await grpc_func(*args, **kwargs)
                 if result.get("success"):
@@ -299,7 +299,7 @@ class BackendHttpAdapter:
     ) -> BackendResponse:
         # Try gRPC first
         grpc_result = await self._try_grpc(
-            grpc_client.create_invoice,
+            grpc_client.create_invoice if grpc_client is not None else None,
             org_id, payload,
             fallback_func=lambda: self._request(
                 "POST", "/api/invoices", data=payload, org_id=org_id, user_id=user_id
@@ -323,7 +323,7 @@ class BackendHttpAdapter:
     ) -> List[Dict[str, Any]]:
         # Try gRPC first
         grpc_result = await self._try_grpc(
-            grpc_client.get_clients,
+            grpc_client.get_clients if grpc_client is not None else None,
             org_id, limit,
             fallback_func=lambda: self._request(
                 "GET", "/api/clients", params={"page": 0, "size": limit}, org_id=org_id, user_id=user_id
@@ -349,7 +349,7 @@ class BackendHttpAdapter:
     ) -> BackendResponse:
         # Try gRPC first
         grpc_result = await self._try_grpc(
-            grpc_client.get_invoices,
+            grpc_client.get_invoices if grpc_client is not None else None,
             org_id, status,
             fallback_func=lambda: self._request(
                 "GET", "/api/invoices", params={"page": 0, "size": limit, **({"status": status} if status else {})}, org_id=org_id, user_id=user_id
@@ -377,7 +377,7 @@ class BackendHttpAdapter:
     ) -> BackendResponse:
         # Try gRPC first
         grpc_result = await self._try_grpc(
-            grpc_client.get_invoice,
+            grpc_client.get_invoice if grpc_client is not None else None,
             invoice_id, org_id,
             fallback_func=lambda: self._request(
                 "GET", f"/api/invoices/{invoice_id}", org_id=org_id, user_id=user_id
@@ -390,7 +390,7 @@ class BackendHttpAdapter:
     ) -> BackendResponse:
         # Try gRPC first
         grpc_result = await self._try_grpc(
-            grpc_client.get_finance_metrics,
+            grpc_client.get_finance_metrics if grpc_client is not None else None,
             org_id, normalize_business_id(business_id),
             fallback_func=lambda: self._request(
                 "GET",
@@ -407,7 +407,7 @@ class BackendHttpAdapter:
     ) -> BackendResponse:
         # Try gRPC first
         grpc_result = await self._try_grpc(
-            grpc_client.get_financial_summary,
+            grpc_client.get_financial_summary if grpc_client is not None else None,
             org_id,
             fallback_func=lambda: self._request(
                 "GET", "/api/transactions/summary", org_id=org_id, user_id=user_id
@@ -484,7 +484,7 @@ class BackendHttpAdapter:
     ) -> BackendResponse:
         # Try gRPC first
         grpc_result = await self._try_grpc(
-            grpc_client.create_client,
+            grpc_client.create_client if grpc_client is not None else None,
             org_id, payload,
             fallback_func=lambda: self._request(
                 "POST", "/api/clients", data=payload, org_id=org_id, user_id=user_id

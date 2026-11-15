@@ -31,6 +31,7 @@ from app.llm.multi_provider import llm_client
 from app.adapters.backend_adapter import get_backend_adapter
 from app.schemas.intents import Intent
 from app.utils.logger import get_logger
+from app.utils.tracing import set_org_id
 
 logger = get_logger(__name__)
 
@@ -215,6 +216,9 @@ class MasterOrchestrator:
         """
         start_time = time.time()
         errors: List[str] = []
+
+        # Tenant scope for downstream consumers (semantic cache, audit, RAG)
+        set_org_id(context.get("org_id", ""))
 
         try:
             greeting_words = {"hello", "hey", "hi", "sup", "yo", "howdy", "good morning",

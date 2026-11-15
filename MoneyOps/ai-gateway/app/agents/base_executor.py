@@ -16,7 +16,6 @@ from dataclasses import dataclass, field
 import asyncio
 import json
 import time
-import uuid
 from datetime import datetime, timedelta
 
 from app.llm.multi_provider import llm_client
@@ -37,8 +36,8 @@ from app.agentos.identity import (
     GROWTH_AGENT_IDENTITY, CEO_AGENT_IDENTITY,
 )
 from app.agents.activity_stream import activity_stream, ActivityType, Priority
-from app.middleware.agent_rate_limiter import check_executor_concurrency
-from app.utils.tracing import get_trace_id, set_trace_id
+from app.middleware.agent_rate_limiter import check_executor_concurrency, release_executor_slot
+from app.utils.tracing import get_trace_id, set_org_id, set_trace_id
 
 logger = get_logger(__name__)
 
@@ -182,6 +181,8 @@ class BaseExecutor:
         # Assert AgentOS registration before any execution — fail loud, not quiet
         if not hasattr(self, '_agentos_registered') or not self._agentos_registered:
             await self._ensure_registered()
+        # Tenant scope for downstream consumers (semantic cache, audit, RAG)
+        set_org_id(state.org_id)
         raise NotImplementedError
 
     async def run_autonomous_cycle(self, org_id: str, user_id: Optional[str] = None) -> CycleResult:
@@ -351,16 +352,24 @@ class FinanceExecutor(BaseExecutor):
         user_request = state.user_request.lower()
         org_id = state.org_id
 
-        # ── Concurrency cap check (same pattern added to all executors) ─────────
         if not await self._check_concurrency_limit(state):
             state.agent_outputs[self.name] = {
-                "success": False,
-                "operation": "concurrency_limited",
+                "success": False, "operation": "concurrency_limited",
                 "response": f"{self.name} is at capacity. Please try again shortly.",
             }
             state.completed_steps.append(self.name)
             return state
 
+        try:
+            return await self._execute_impl(state)
+        finally:
+            # Bug fix: slots were acquired but never released - after 5 calls the
+            # org hit the cap and every later request got "at capacity" forever.
+            await release_executor_slot(self.name, state.org_id)
+
+    async def _execute_impl(self, state: ExecutionState) -> ExecutionState:
+        user_request = state.user_request.lower()
+        org_id = state.org_id
         try:
             action = self._classify_action(user_request)
             should_proceed, eval_result = await self._evaluate_and_decide(action, state)
@@ -603,6 +612,7 @@ Return JSON:
             return {"success": True, "operation": "balance_check",
                     "response": f"Revenue: Rs.{m.get('revenue', 0):,.0f} | Expenses: Rs.{m.get('expenses', 0):,.0f} | Profit: Rs.{m.get('netProfit', 0):,.0f}"}
         except Exception as e:
+            logger.error("check_balance_exception", error=str(e), backend_type=type(self.backend).__name__ if self.backend is not None else "None", exc_info=True)
             return {"success": False, "response": f"Error: {str(e)}"}
 
     async def _query_invoices(self, state: ExecutionState) -> Dict[str, Any]:
@@ -702,6 +712,14 @@ class ComplianceExecutor(BaseExecutor):
             state.completed_steps.append(self.name)
             return state
 
+        try:
+            return await self._execute_impl(state)
+        finally:
+            await release_executor_slot(self.name, state.org_id)
+
+    async def _execute_impl(self, state: ExecutionState) -> ExecutionState:
+        user_request = state.user_request.lower()
+        org_id = state.org_id
         try:
             action = self._classify_action(user_request)
             should_proceed, eval_result = await self._evaluate_and_decide(action, state)
@@ -960,6 +978,13 @@ class CollectionsExecutor(BaseExecutor):
             state.completed_steps.append(self.name)
             return state
 
+        try:
+            return await self._execute_impl(state)
+        finally:
+            await release_executor_slot(self.name, state.org_id)
+
+    async def _execute_impl(self, state: ExecutionState) -> ExecutionState:
+        user_request = state.user_request.lower()
         try:
             if any(w in user_request for w in ["send reminder", "chase", "follow up"]):
                 result = await self._send_reminders(state)
@@ -1527,3 +1552,4 @@ Which invoice? Return JSON: {{"invoice_id": "id", "amount": number}}"""
                     "response": f"{eligible_count} invoices (Rs.{total_sent:,.0f}) eligible for TReDS discounting.{rate_info}"}
         except Exception as e:
             return {"success": False, "response": f"Error: {str(e)}"}
+

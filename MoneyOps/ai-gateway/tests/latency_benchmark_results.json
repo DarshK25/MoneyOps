@@ -1,0 +1,157 @@
+{
+  "meta": {
+    "timestamp_utc": "2026-11-14T10:38:47.303074+00:00",
+    "total_requests": 1000,
+    "cold_requests": 200,
+    "warm_requests": 800,
+    "concurrency": 8,
+    "max_tokens": 300,
+    "providers": [
+      "groq"
+    ],
+    "cache_scoped": "shared (no org context in benchmark)",
+    "wall_time_s": 142.8,
+    "method": "Real LLM calls; cold=skip_cache=True, warm=normal pipeline replaying identical queries. Percentiles are honest measurements, not estimates."
+  },
+  "cold": {
+    "phase": "cold",
+    "requests": 200,
+    "errors": 144,
+    "mean_ms": 2195.8,
+    "median_ms": 1670.3,
+    "p50_ms": 1670.3,
+    "p90_ms": 3704.5,
+    "p95_ms": 3807.3,
+    "p99_ms": 6451.4,
+    "min_ms": 423.1,
+    "max_ms": 6451.4,
+    "stdev_ms": 1062.6,
+    "total_tokens": 18207
+  },
+  "warm": {
+    "phase": "warm",
+    "requests": 800,
+    "errors": 114,
+    "mean_ms": 71.3,
+    "median_ms": 0.5,
+    "p50_ms": 0.5,
+    "p90_ms": 0.8,
+    "p95_ms": 0.9,
+    "p99_ms": 2400.7,
+    "min_ms": 0.3,
+    "max_ms": 4744.1,
+    "stdev_ms": 433.1,
+    "total_tokens": 219618
+  },
+  "cache": {
+    "warm_cache_hits": 776,
+    "warm_llm_fallbacks": 24,
+    "warm_hit_rate_pct": 97.0,
+    "estimated_tokens_saved": 70643
+  },
+  "improvement": {
+    "mean_latency_reduction_pct": 96.75,
+    "p95_latency_reduction_pct": 99.98
+  },
+  "per_category_cold": [
+    {
+      "category": "Cash Flow Forecast",
+      "requests": 5,
+      "mean_ms": 2030.5,
+      "p95_ms": 3732.2
+    },
+    {
+      "category": "Cash Position",
+      "requests": 9,
+      "mean_ms": 2413.6,
+      "p95_ms": 3269.2
+    },
+    {
+      "category": "EV Charger Revenue",
+      "requests": 8,
+      "mean_ms": 1659.2,
+      "p95_ms": 3744.5
+    },
+    {
+      "category": "GST & Tax Compliance",
+      "requests": 7,
+      "mean_ms": 2483.5,
+      "p95_ms": 4886.4
+    },
+    {
+      "category": "Marriott Invoice Status",
+      "requests": 2,
+      "mean_ms": 2620.9,
+      "p95_ms": 3807.3
+    },
+    {
+      "category": "Monthly Financial Performance",
+      "requests": 10,
+      "mean_ms": 1864.0,
+      "p95_ms": 3703.8
+    },
+    {
+      "category": "Overdue Client Payments",
+      "requests": 6,
+      "mean_ms": 2323.0,
+      "p95_ms": 3365.2
+    },
+    {
+      "category": "Project Expense Analysis",
+      "requests": 9,
+      "mean_ms": 2512.5,
+      "p95_ms": 6451.4
+    }
+  ],
+  "per_category_warm": [
+    {
+      "category": "Cash Flow Forecast",
+      "requests": 87,
+      "mean_ms": 22.6,
+      "p95_ms": 0.8
+    },
+    {
+      "category": "Cash Position",
+      "requests": 72,
+      "mean_ms": 167.1,
+      "p95_ms": 2028.1
+    },
+    {
+      "category": "EV Charger Revenue",
+      "requests": 82,
+      "mean_ms": 38.6,
+      "p95_ms": 0.9
+    },
+    {
+      "category": "GST & Tax Compliance",
+      "requests": 94,
+      "mean_ms": 109.0,
+      "p95_ms": 0.9
+    },
+    {
+      "category": "Marriott Invoice Status",
+      "requests": 51,
+      "mean_ms": 418.1,
+      "p95_ms": 2725.5
+    },
+    {
+      "category": "Monthly Financial Performance",
+      "requests": 100,
+      "mean_ms": 0.6,
+      "p95_ms": 0.9
+    },
+    {
+      "category": "Overdue Client Payments",
+      "requests": 100,
+      "mean_ms": 0.5,
+      "p95_ms": 0.8
+    },
+    {
+      "category": "Project Expense Analysis",
+      "requests": 100,
+      "mean_ms": 0.6,
+      "p95_ms": 0.8
+    }
+  ],
+  "samples_included": false
+}

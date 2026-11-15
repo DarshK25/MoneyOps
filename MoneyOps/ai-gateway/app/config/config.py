@@ -107,6 +107,39 @@ class Settings(BaseSettings):
     LIVEKIT_API_KEY: Optional[str] = None
     LIVEKIT_API_SECRET: Optional[str] = None
 
+    # TReDS
+    TREDS_API_KEY: Optional[str] = None
+    TREDS_API_BASE_URL: str = "https://api.treds.in/v1"
+    TREDS_ENABLED: bool = False
+    TREDS_RXIL_API_URL: str = "https://api.rxil.in/v1"
+    TREDS_M1XCHANGE_API_URL: str = "https://api.m1xchange.com/v1"
+    TREDS_INVOICEMART_API_URL: str = "https://api.invoicemart.com/v1"
+
+    # gRPC
+    GRPC_ENABLED: bool = False
+    GRPC_CLIENT_HOST: str = "localhost"
+    GRPC_CLIENT_PORT: int = 50051
+    GRPC_SERVER_PORT: int = 8006
+
+    # Vector store
+    PINECONE_API_KEY: Optional[str] = None
+    PINECONE_HOST: Optional[str] = None
+    PINECONE_INDEX_NAME: Optional[str] = None
+
+    # RAG (retrieval augmented generation)
+    RAG_NAMESPACE: str = "knowledge-base"
+    RAG_CHUNK_STRATEGY: str = "auto"      # auto | fixed | sentence | recursive | markdown
+    RAG_CHUNK_SIZE_CHARS: int = 800
+    RAG_CHUNK_OVERLAP_CHARS: int = 120
+    RAG_TOP_K: int = 5
+    RAG_MIN_SCORE: float = 0.25
+    RAG_UPSERT_BATCH: int = 50
+
+    # TTS / misc
+    CARTESIA_API_KEY: Optional[str] = None
+    BUSINESS_NAME: str = "MoneyOps"
+    VOICE_PROVIDER_CHECK_TIMEOUT_S: float = 5.0
+
     model_config = SettingsConfigDict(
         env_file=str(_ROOT_ENV),
         env_file_encoding="utf-8",

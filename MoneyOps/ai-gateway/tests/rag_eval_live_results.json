@@ -1,0 +1,479 @@
+{
+  "mode": "live-pinecone",
+  "queries": 45,
+  "corpus_docs": 45,
+  "top_k": 4,
+  "precision_at_k": 0.956,
+  "recall_at_k": 1.0,
+  "mrr": 0.978,
+  "p50_retrieval_ms": 264.43,
+  "p95_retrieval_ms": 340.16,
+  "records_ingested": 45,
+  "per_query": [
+    {
+      "query": "when is the GSTR 3B summary return deadline for output tax",
+      "gold": "gst_gstr3b",
+      "returned": [
+        "gst_gstr3b",
+        "gst_annual_return",
+        "inv_credit_note",
+        "itr_filing_deadline"
+      ],
+      "hit": true
+    },
+    {
+      "query": "claiming input tax credit on purchases requires which report",
+      "gold": "gst_itc_eligible",
+      "returned": [
+        "gst_gstr3b",
+        "gst_itc_eligible",
+        "inv_credit_note",
+        "gst_lut_export"
+      ],
+      "hit": true
+    },
+    {
+      "query": "blocked credits on club membership food and vehicles",
+      "gold": "gst_itc_blocked",
+      "returned": [
+        "gst_itc_blocked"
+      ],
+      "hit": true
+    },
+    {
+      "query": "who pays GST under reverse charge for transport agency services",
+      "gold": "gst_rcm",
+      "returned": [
+        "gst_rcm",
+        "gst_registration_limit",
+        "gst_itc_blocked",
+        "gst_lut_export"
+      ],
+      "hit": true
+    },
+    {
+      "query": "do we need taxpayers e-invoice signature above 5 crore revenue",
+      "gold": "gst_einvoice",
+      "returned": [
+        "gst_einvoice",
+        "audit_threshold_44ab",
+        "gst_registration_limit",
+        "gst_ewaybill"
+      ],
+      "hit": true
+    },
+    {
+      "query": "e-way bill consignment above 50 thousand value",
+      "gold": "gst_ewaybill",
+      "returned": [
+        "gst_ewaybill",
+        "gst_einvoice",
+        "gst_registration_limit",
+        "audit_threshold_44ab"
+      ],
+      "hit": true
+    },
+    {
+      "query": "composition scheme flat percent for small traders turnover",
+      "gold": "gst_composition",
+      "returned": [
+        "gst_composition",
+        "tds_194q",
+        "tds_194h"
+      ],
+      "hit": true
+    },
+    {
+      "query": "cross the 40 lakh mark do we register for GST",
+      "gold": "gst_registration_limit",
+      "returned": [
+        "gst_registration_limit",
+        "gst_einvoice",
+        "audit_threshold_44ab",
+        "gst_ewaybill"
+      ],
+      "hit": true
+    },
+    {
+      "query": "annual GST return 9 whole year reconciliation",
+      "gold": "gst_annual_return",
+      "returned": [
+        "gst_annual_return",
+        "gst_gstr3b",
+        "inv_credit_note",
+        "inv_mandatory_fields"
+      ],
+      "hit": true
+    },
+    {
+      "query": "ship exports without paying tax with LUT undertaking",
+      "gold": "gst_lut_export",
+      "returned": [
+        "gst_lut_export"
+      ],
+      "hit": true
+    },
+    {
+      "query": "which GST rate slab applies to packaged food essentials",
+      "gold": "gst_rates",
+      "returned": [
+        "gst_rates",
+        "gst_itc_blocked",
+        "gst_registration_limit",
+        "gst_composition"
+      ],
+      "hit": true
+    },
+    {
+      "query": "monthly GST outward supplies invoice credit notes report",
+      "gold": "gst_gstr1",
+      "returned": [
+        "gst_gstr3b",
+        "gst_gstr1",
+        "inv_credit_note",
+        "inv_mandatory_fields"
+      ],
+      "hit": true
+    },
+    {
+      "query": "how much tax to deduct from a contractor working on our site",
+      "gold": "tds_194c",
+      "returned": [
+        "tds_194c",
+        "tds_194j",
+        "trap_credit_notes_tds",
+        "payroll_pf_esic"
+      ],
+      "hit": true
+    },
+    {
+      "query": "professional fees to our doctor consultant TDS rate",
+      "gold": "tds_194j",
+      "returned": [
+        "tds_194j",
+        "tds_194c",
+        "payroll_professional_tax",
+        "trap_gst_tds_mix"
+      ],
+      "hit": true
+    },
+    {
+      "query": "rent paid for office land and building TDS percent",
+      "gold": "tds_194i_rent",
+      "returned": [
+        "tds_194i_rent",
+        "tds_194c",
+        "tds_194ia",
+        "tds_194j"
+      ],
+      "hit": true
+    },
+    {
+      "query": "brokerage paid to sales agent deduction rate",
+      "gold": "tds_194h",
+      "returned": [
+        "tds_194h"
+      ],
+      "hit": true
+    },
+    {
+      "query": "buying goods above 50 lakh from one seller deduct tax",
+      "gold": "tds_194q",
+      "returned": [
+        "tds_194q",
+        "tds_194ia",
+        "tds_194h",
+        "tds_206ab"
+      ],
+      "hit": true
+    },
+    {
+      "query": "salary withholding each month and form 16 issuance",
+      "gold": "tds_192_salary",
+      "returned": [
+        "tds_192_salary",
+        "tds_return_26q",
+        "tds_15g15h",
+        "adv_tax_installments"
+      ],
+      "hit": true
+    },
+    {
+      "query": "buying commercial property 1 percent buyer tax form",
+      "gold": "tds_194ia",
+      "returned": [
+        "tds_194ia",
+        "tds_194q"
+      ],
+      "hit": true
+    },
+    {
+      "query": "dividend payout from mutual funds tax withheld",
+      "gold": "tds_194k",
+      "returned": [
+        "tds_194k",
+        "tds_192_salary",
+        "adv_tax_installments",
+        "tds_194n"
+      ],
+      "hit": true
+    },
+    {
+      "query": "vendor never filed returns so higher deduction section",
+      "gold": "tds_206ab",
+      "returned": [
+        "tds_206ab",
+        "tds_194c",
+        "cash_234a_interest",
+        "tds_194q"
+      ],
+      "hit": true
+    },
+    {
+      "query": "deposit TDS deducted in March by what date",
+      "gold": "tds_deposit_deadline",
+      "returned": [
+        "tds_deposit_deadline",
+        "tds_192_salary",
+        "tds_return_26q",
+        "tds_194ia"
+      ],
+      "hit": true
+    },
+    {
+      "query": "quarterly deductible return form 24Q late fee per day",
+      "gold": "tds_return_26q",
+      "returned": [
+        "tds_return_26q",
+        "cash_234a_interest",
+        "gst_annual_return",
+        "adv_tax_installments"
+      ],
+      "hit": true
+    },
+    {
+      "query": "senior citizen declaration so bank skips deduction on interest",
+      "gold": "tds_15g15h",
+      "returned": [
+        "tds_15g15h",
+        "adv_tax_installments",
+        "tds_194n",
+        "tds_194k"
+      ],
+      "hit": true
+    },
+    {
+      "query": "withdrawing one crore cash from current account tax",
+      "gold": "tds_194n",
+      "returned": [
+        "tds_194n",
+        "audit_threshold_44ab",
+        "gst_einvoice"
+      ],
+      "hit": true
+    },
+    {
+      "query": "mandatory invoice fields GSTIN serial number retention",
+      "gold": "inv_mandatory_fields",
+      "returned": [
+        "inv_mandatory_fields",
+        "gst_einvoice",
+        "gst_registration_limit",
+        "gst_ewaybill"
+      ],
+      "hit": true
+    },
+    {
+      "query": "issue a credit note for returned goods within deadline",
+      "gold": "inv_credit_note",
+      "returned": [
+        "inv_credit_note",
+        "gst_lut_export",
+        "cash_earlypay_discount",
+        "gst_gstr3b"
+      ],
+      "hit": true
+    },
+    {
+      "query": "interest charges for filing income return after due month",
+      "gold": "cash_234a_interest",
+      "returned": [
+        "cash_234a_interest",
+        "adv_tax_installments",
+        "tds_return_26q",
+        "itr_filing_deadline"
+      ],
+      "hit": true
+    },
+    {
+      "query": "payment reminder schedule for overdue invoice escalation",
+      "gold": "collections_dunning",
+      "returned": [
+        "collections_dunning",
+        "cash_credit_hold",
+        "cash_writeoff",
+        "adv_tax_installments"
+      ],
+      "hit": true
+    },
+    {
+      "query": "early payment incentive 2 percent within ten days terms",
+      "gold": "cash_earlypay_discount",
+      "returned": [
+        "cash_earlypay_discount",
+        "collections_dunning",
+        "adv_tax_installments",
+        "treds_finance"
+      ],
+      "hit": true
+    },
+    {
+      "query": "when to stop supplying on credit to a client twice limit",
+      "gold": "cash_credit_hold",
+      "returned": [
+        "cash_credit_hold",
+        "risk_credit_gate",
+        "collections_dunning"
+      ],
+      "hit": true
+    },
+    {
+      "query": "erase receivable after attempts failed 180 days approval",
+      "gold": "cash_writeoff",
+      "returned": [
+        "cash_writeoff",
+        "collections_dunning",
+        "msme_45day_payment",
+        "risk_credit_gate"
+      ],
+      "hit": true
+    },
+    {
+      "query": "weekly Monday update rolling thirteen week projection",
+      "gold": "cash_13wk_forecast",
+      "returned": [
+        "cash_13wk_forecast"
+      ],
+      "hit": true
+    },
+    {
+      "query": "months of running on current cash before leadership worries",
+      "gold": "cash_runway",
+      "returned": [
+        "cash_runway"
+      ],
+      "hit": true
+    },
+    {
+      "query": "discount accepted invoices quickly for working capital",
+      "gold": "treds_finance",
+      "returned": [
+        "treds_finance",
+        "cash_earlypay_discount",
+        "msme_45day_payment",
+        "risk_credit_gate"
+      ],
+      "hit": true
+    },
+    {
+      "query": "employee provident fund match and insurance wage threshold",
+      "gold": "payroll_pf_esic",
+      "returned": [
+        "payroll_pf_esic",
+        "tds_194i_rent",
+        "payroll_professional_tax",
+        "tds_194n"
+      ],
+      "hit": true
+    },
+    {
+      "query": "subsidiary suppliers MSME must be paid in 45 days",
+      "gold": "msme_45day_payment",
+      "returned": [
+        "msme_45day_payment",
+        "treds_finance",
+        "cash_earlypay_discount",
+        "risk_credit_gate"
+      ],
+      "hit": true
+    },
+    {
+      "query": "professional tax deducted month-wise by state body",
+      "gold": "payroll_professional_tax",
+      "returned": [
+        "payroll_professional_tax",
+        "tds_192_salary",
+        "tds_return_26q",
+        "tds_deposit_deadline"
+      ],
+      "hit": true
+    },
+    {
+      "query": "company ITR-6 audit cases submit by October",
+      "gold": "itr_filing_deadline",
+      "returned": [
+        "itr_filing_deadline",
+        "tds_192_salary",
+        "audit_threshold_44ab",
+        "adv_tax_installments"
+      ],
+      "hit": true
+    },
+    {
+      "query": "do our digital first books need statutory audit turnover",
+      "gold": "audit_threshold_44ab",
+      "returned": [
+        "audit_threshold_44ab"
+      ],
+      "hit": true
+    },
+    {
+      "query": "statutory yearly bonus percent sanctioned salary",
+      "gold": "payroll_bonus_act",
+      "returned": [
+        "payroll_bonus_act",
+        "payroll_professional_tax",
+        "payroll_pf_esic"
+      ],
+      "hit": true
+    },
+    {
+      "query": "advance tax installment percentage calendar June September",
+      "gold": "adv_tax_installments",
+      "returned": [
+        "adv_tax_installments",
+        "tds_192_salary",
+        "tds_return_26q",
+        "cash_234a_interest"
+      ],
+      "hit": true
+    },
+    {
+      "query": "vendor score 700 approval handoffs by level",
+      "gold": "risk_credit_gate",
+      "returned": [
+        "risk_credit_gate"
+      ],
+      "hit": true
+    },
+    {
+      "query": "forwarding an event: both indirect and direct deductions same document",
+      "gold": "trap_gst_tds_mix",
+      "returned": [
+        "trap_gst_tds_mix"
+      ],
+      "hit": true
+    },
+    {
+      "query": "contractor credit note reversed deducted tax adjust quarter",
+      "gold": "trap_credit_notes_tds",
+      "returned": [
+        "trap_credit_notes_tds",
+        "inv_credit_note",
+        "tds_194c",
+        "tds_return_26q"
+      ],
+      "hit": true
+    }
+  ]
+}

@@ -2,10 +2,8 @@
 Pinecone Vector Store Integration for MoneyOps.
 Provides persistent agent memory and RAG capabilities.
 """
-import json
 from typing import List, Dict, Any, Optional
 from datetime import datetime
-from dataclasses import dataclass
 
 from pinecone import Pinecone, ServerlessSpec
 from app.utils.logger import get_logger
@@ -101,6 +99,22 @@ class PineconeManager:
             return True
         except Exception as e:
             logger.error("memory_store_error", error=str(e), namespace=namespace)
+            return False
+
+    async def store_memory_batch(self, namespace: str, records: List[Dict[str, Any]]) -> bool:
+        """Upsert many records in one Pinecone call (used by the RAG ingestor).
+
+        Each record must be a flat dict with keys: id, text, plus optional
+        scalar/list-of-scalar metadata fields (already pre-flattened).
+        """
+        if not records:
+            return True
+        try:
+            self.index.upsert_records(namespace=namespace, records=records)
+            logger.info("memory_batch_stored", namespace=namespace, count=len(records))
+            return True
+        except Exception as e:
+            logger.error("memory_batch_store_error", error=str(e), namespace=namespace)
             return False
 
     async def search_memory(

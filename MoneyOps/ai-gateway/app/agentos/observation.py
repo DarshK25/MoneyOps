@@ -1,10 +1,12 @@
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass, field
+import asyncio
 import time
 import uuid
 import json
 
 from app.agentos.types import AuditRecord
+from app.agentos.audit_store import audit_trail_store
 from app.agentos.memory import agent_memory
 from app.utils.logger import get_logger
 
@@ -46,6 +48,15 @@ class ObservationRegistry:
         if len(self._records) > self._max_records:
             self._records = self._records[-self._max_records:]
 
+        # Durable, append-only audit trail (never auto-deleted, unlike the
+        # TTL'd outcomes cache in agent_memory). Offloaded to a thread so the
+        # sync pymongo write never blocks the event loop; failures must never
+        # break agent execution.
+        try:
+            await asyncio.to_thread(audit_trail_store.append, record.to_dict())
+        except Exception as e:
+            logger.warning("audit_trail_write_error", record_id=record.record_id, error=str(e))
+
         agent_memory.store_outcome(agent_name, record.record_id, record.to_dict())
 
         from app.agents.activity_stream import activity_stream, ActivityType, Priority
@@ -67,6 +78,38 @@ class ObservationRegistry:
             },
         )
         return record.record_id
+
+    async def load_recent(self, limit: int = 1000) -> int:
+        """Hydrate the in-memory ring from the durable audit trail at startup.
+
+        Survives process restarts: summaries and get_records() immediately
+        reflect historical agent actions without waiting for new traffic.
+        """
+        try:
+            docs = await asyncio.to_thread(audit_trail_store.recent, limit)
+        except Exception as e:
+            logger.warning("audit_trail_hydrate_failed", error=str(e))
+            return 0
+
+        existing_ids = {r.record_id for r in self._records}
+        loaded = 0
+        for doc in docs:
+            try:
+                record = AuditRecord(**{k: v for k, v in doc.items() if k in AuditRecord.__dataclass_fields__})
+            except Exception:
+                continue
+            if record.record_id in existing_ids:
+                continue
+            self._records.append(record)
+            existing_ids.add(record.record_id)
+            loaded += 1
+
+        self._records.sort(key=lambda r: r.timestamp)
+        if len(self._records) > self._max_records:
+            self._records = self._records[-self._max_records:]
+        if loaded:
+            logger.info("audit_trail_hydrated", loaded=loaded)
+        return loaded
 
     def get_records(self, agent_name: Optional[str] = None,
                     limit: int = 50,
@@ -105,6 +148,7 @@ class ObservationRegistry:
             "total_successes": sum(1 for r in self._records if r.success),
             "total_failures": sum(1 for r in self._records if not r.success),
             "total_errors": sum(1 for r in self._records if r.error),
+            "durable_audit_trail": audit_trail_store.stats(),
         }
 
 

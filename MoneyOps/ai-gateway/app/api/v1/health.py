@@ -43,7 +43,7 @@ async def health_check():
     if redis_client is not None:
         try:
             checks["redis"] = await redis_client.ping()
-        except:
+        except Exception:
             checks["redis"] = False
     else:
         checks["redis"] = False
@@ -52,10 +52,13 @@ async def health_check():
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.get(settings.BACKEND_BASE_URL.rstrip('/') + '/api/invoices?limit=1')
-            checks["backend"] = resp.status_code == 200
-    except:
+            # We probe an auth-protected endpoint without a token on purpose:
+            # 401/403 prove the API layer is alive and enforcing security.
+            # Only connection errors / 5xx mean the backend is actually down.
+            checks["backend"] = resp.status_code in (200, 401, 403)
+    except Exception:
         checks["backend"] = False
-    
+
     return HealthResponse(
         status="healthy",
         version=settings.APP_VERSION,
@@ -85,7 +88,8 @@ async def readiness_check():
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.get(settings.BACKEND_BASE_URL.rstrip('/') + '/api/invoices?limit=1')
-            checks["backend"] = resp.status_code == 200
+            # Same contract as /health: 401/403 == up & secured, network error/5xx == down.
+            checks["backend"] = resp.status_code in (200, 401, 403)
     except Exception:
         checks["backend"] = False
     

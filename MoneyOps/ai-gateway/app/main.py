@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 
 from app.config import settings
 from app.utils.logger import get_logger
+from app.utils.tracing import set_org_id, set_trace_id
 
 logger = get_logger(__name__)
 # Trigger reload for env update
@@ -77,6 +78,14 @@ async def lifespan(app: FastAPI):
         logger.info("grpc_server_started_background", port=50052)
     except Exception as e:
         logger.warning("grpc_server_not_started", error=str(e))
+
+    # Hydrate the agent audit registry from the durable MongoDB audit trail
+    try:
+        from app.agentos.observation import audit_registry
+        loaded = await audit_registry.load_recent()
+        logger.info("audit_registry_hydrated", loaded=loaded)
+    except Exception as e:
+        logger.warning("audit_registry_hydration_skipped", error=str(e))
 
     yield
 
@@ -152,6 +161,10 @@ async def request_middleware(request: Request, call_next):
     request_id = str(uuid.uuid4())[:8]
     start_time = time.time()
 
+    # Per-request tracing + tenant context (used by semantic cache, audit, etc.)
+    set_trace_id(request_id)
+    org_token = set_org_id(request.headers.get("X-Org-Id"))
+
     logger.info(
         "request_started",
         request_id=request_id,
@@ -172,6 +185,7 @@ async def request_middleware(request: Request, call_next):
     )
 
     response.headers["X-Request-ID"] = request_id
+    set_org_id(org_token)
     return response
 
 
@@ -248,6 +262,14 @@ try:
     logger.info("cache_router_included")
 except ImportError as e:
     logger.warning("cache_router_unavailable", error=str(e))
+
+# RAG (knowledge base) API
+try:
+    from app.api.v1 import rag as rag_router
+    app.include_router(rag_router.router, prefix="/api/v1", tags=["RAG"])
+    logger.info("rag_router_included")
+except ImportError as e:
+    logger.warning("rag_router_unavailable", error=str(e))
 
 
 # ============================================================================

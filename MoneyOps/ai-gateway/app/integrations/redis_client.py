@@ -68,6 +68,9 @@ async def cache_set(key: str, value: str, ttl_seconds: int = 300):
     """Set a cache key with expiry."""
     try:
         r = await get_redis()
+        if r is None:
+            logger.debug("cache_set_skipped_no_redis", key=key)
+            return
         await r.setex(key, ttl_seconds, value)
     except Exception as e:
         logger.warning("cache_set_failed", key=key, error=str(e))
@@ -77,6 +80,8 @@ async def cache_get(key: str) -> str | None:
     """Get a cache key. Returns None on miss or error."""
     try:
         r = await get_redis()
+        if r is None:
+            return None
         return await r.get(key)
     except Exception as e:
         logger.warning("cache_get_failed", key=key, error=str(e))
@@ -87,6 +92,8 @@ async def cache_delete(key: str):
     """Delete a cache key."""
     try:
         r = await get_redis()
+        if r is None:
+            return
         await r.delete(key)
     except Exception as e:
         logger.warning("cache_delete_failed", key=key, error=str(e))

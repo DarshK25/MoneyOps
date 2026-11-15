@@ -24,6 +24,71 @@ from app.grpc.gen.moneyops_pb2 import (  # noqa: F401
 from app.config import settings
 
 
+def _org_context_interceptor():
+    """Injects x-org-id / x-user-id metadata onto every outgoing call.
+
+    The backend's OrgContextServerInterceptor reads these to populate its
+    OrgContext ThreadLocal (tenant attribution for audit logging etc.).
+    The org id is taken from the request payload when the proto message
+    carries one, otherwise from the current request's org contextvar.
+    """
+    from app.utils.tracing import get_org_id
+
+    def _with_org_metadata(details, request):
+        org_id = getattr(request, "org_id", "") or get_org_id() or ""
+        return details._replace(
+            metadata=list(details.metadata or []) + [("x-org-id", str(org_id))]
+        )
+
+    async def _first_of(iterator):
+        async for item in iterator:
+            return item
+        return None
+
+    class _PrefixedIterator:
+        """Replays the peeked first request, then the rest of the stream."""
+        def __init__(self, first, rest):
+            self._first = first
+            self._rest = rest
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if self._first is not None:
+                item, self._first = self._first, None
+                return item
+            return await self._rest.__anext__()
+
+    class _Interceptor(grpc.aio.UnaryUnaryClientInterceptor,
+                       grpc.aio.UnaryStreamClientInterceptor,
+                       grpc.aio.StreamUnaryClientInterceptor,
+                       grpc.aio.StreamStreamClientInterceptor):
+        async def intercept_unary_unary(self, continuation, client_call_details, request):
+            return await continuation(
+                _with_org_metadata(client_call_details, request), request)
+
+        async def intercept_unary_stream(self, continuation, client_call_details, request):
+            return await continuation(
+                _with_org_metadata(client_call_details, request), request)
+
+        async def intercept_stream_unary(self, continuation, client_call_details, request_iterator):
+            first = await _first_of(request_iterator)
+            if first is None:
+                return await continuation(client_call_details, request_iterator)
+            details = _with_org_metadata(client_call_details, first)
+            return await continuation(details, _PrefixedIterator(first, request_iterator))
+
+        async def intercept_stream_stream(self, continuation, client_call_details, request_iterator):
+            first = await _first_of(request_iterator)
+            if first is None:
+                return await continuation(client_call_details, request_iterator)
+            details = _with_org_metadata(client_call_details, first)
+            return await continuation(details, _PrefixedIterator(first, request_iterator))
+
+    return _Interceptor()
+
+
 class GRPCClient:
     """
     gRPC client for communicating with Core Backend.
@@ -46,7 +111,8 @@ class GRPCClient:
                 ('grpc.max_receive_message_length', 50 * 1024 * 1024),
                 ('grpc.keepalive_time_ms', 30000),
                 ('grpc.keepalive_timeout_ms', 10000),
-            ]
+            ],
+            interceptors=[_org_context_interceptor()],
         )
 
     async def get_invoices(
