@@ -5,6 +5,13 @@ import com.moneyops.clients.entity.Client;
 import com.moneyops.documents.entity.MoneyOpsDocument;
 import com.moneyops.invites.TeamInvite;
 import com.moneyops.invoices.entity.Invoice;
+import com.moneyops.jpa.repository.BudgetJpaRepository;
+import com.moneyops.jpa.repository.ClientJpaRepository;
+import com.moneyops.jpa.repository.InvoiceJpaRepository;
+import com.moneyops.jpa.repository.OrganizationJpaRepository;
+import com.moneyops.jpa.repository.RecurringInvoiceJpaRepository;
+import com.moneyops.jpa.repository.TransactionJpaRepository;
+import com.moneyops.jpa.repository.UserJpaRepository;
 import com.moneyops.orchestrator.entity.OrchestratorActivity;
 import com.moneyops.orchestrator.entity.VoiceConversation;
 import com.moneyops.organizations.entity.BusinessOrganization;
@@ -33,6 +40,13 @@ public class OrganizationDeletionService {
     private final MongoTemplate mongoTemplate;
     private final TeamActionAuthorizationService teamActionAuthorizationService;
     private final UserRepository userRepository;
+    private final InvoiceJpaRepository invoiceJpaRepository;
+    private final ClientJpaRepository clientJpaRepository;
+    private final TransactionJpaRepository transactionJpaRepository;
+    private final BudgetJpaRepository budgetJpaRepository;
+    private final RecurringInvoiceJpaRepository recurringInvoiceJpaRepository;
+    private final UserJpaRepository userJpaRepository;
+    private final OrganizationJpaRepository organizationJpaRepository;
 
     @Transactional
     public void deleteOrganizationPermanently(String orgId, String userId, String teamActionCode) {
@@ -57,7 +71,16 @@ public class OrganizationDeletionService {
         );
         deletedCounts.put("business_organizations", deleteOrganizationById(orgId));
 
-        log.info("Permanently deleted organization {} from MongoDB. Counts={}", orgId, deletedCounts);
+        // PostgreSQL system of record (invoices/clients/transactions/budgets/recurring/users)
+        deletedCounts.put("pg_transactions", transactionJpaRepository.deleteByOrgId(orgId));
+        deletedCounts.put("pg_invoices", invoiceJpaRepository.deleteByOrgId(orgId));
+        deletedCounts.put("pg_clients", clientJpaRepository.deleteByOrgId(orgId));
+        deletedCounts.put("pg_budgets", budgetJpaRepository.deleteByOrgId(orgId));
+        deletedCounts.put("pg_recurring_invoices", recurringInvoiceJpaRepository.deleteByOrgId(orgId));
+        deletedCounts.put("pg_users_by_org", userJpaRepository.deleteByOrgId(orgId));
+        deletedCounts.put("pg_organization", deletePgOrganization(orgId));
+
+        log.info("Permanently deleted organization {} from PostgreSQL and MongoDB. Counts={}", orgId, deletedCounts);
     }
 
     private long deleteByOrgId(String orgId, Class<?> entityType) {
@@ -68,6 +91,14 @@ public class OrganizationDeletionService {
     private long deleteOrganizationById(String orgId) {
         Query query = Query.query(Criteria.where("_id").is(orgId));
         return mongoTemplate.remove(query, BusinessOrganization.class).getDeletedCount();
+    }
+
+    private long deletePgOrganization(String orgId) {
+        if (organizationJpaRepository.existsById(orgId)) {
+            organizationJpaRepository.deleteById(orgId);
+            return 1;
+        }
+        return 0;
     }
 
     private long deleteUserIdentity(String userId, String clerkId) {

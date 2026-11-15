@@ -14,15 +14,9 @@ import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
-import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import jakarta.annotation.PostConstruct;
-
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.UUID;
 
 @Document(collection = "transactions")
 @CompoundIndex(name = "org_type_idx", def = "{'orgId': 1, 'type': 1, 'deletedAt': 1}")
@@ -47,16 +41,17 @@ public class Transaction {
     private LocalDate transactionDate;
     private String category;
     private String description;
-    private String vendor;
-    private BigDecimal gstAmount;
-    private String source;
-    private String paymentMethod;
+private String vendor;
+private BigDecimal gstAmount;
+private String source;
+private String receiptUrl;
+private String status;
+private String paymentMethod;
     private String referenceNumber;
     private String vendorName;
     private String vendorGstin;
     private String vendorPan;
     private BigDecimal taxableAmount;
-    private BigDecimal gstAmount;
     private Boolean itcEligible;
     private Boolean hasReceipt;
     private Boolean bankMatched;

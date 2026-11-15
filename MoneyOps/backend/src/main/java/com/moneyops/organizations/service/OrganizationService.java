@@ -33,22 +33,8 @@ public class OrganizationService {
     private final BusinessOrganizationRepository legacyOrgRepository;
     private final OrganizationMapper mapper;
     private final OrganizationValidator validator;
-    private final UserRepository userRepository;
 
     // Helper to verify user belongs to org
-    private void verifyAccess(String orgId, String userId) {
-        User user = userRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId)
-                .orElseThrow(() -> new RuntimeException("User not found or access denied"));
-        
-        // Allow access if they belong to this org
-        if (orgId.equals(user.getOrgId())) {
-            return;
-        }
-
-        BusinessOrganization org = orgRepository.findByIdAndCreatedByAndDeletedAtIsNull(orgId, userId)
-                .orElseThrow(() -> new RuntimeException("Organization not found or access denied"));
-    }
-
     private void verifyAccess(String orgId, String userId) {
         if (userJpaRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId).isPresent()) {
             return;

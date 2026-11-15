@@ -16,4 +16,6 @@ public interface ClientJpaRepository extends JpaRepository<ClientEntity, String>
     boolean existsByEmailAndOrgId(String email, String orgId);
     boolean existsByEmailAndOrgIdAndDeletedAtIsNull(String email, String orgId);
     Optional<ClientEntity> findByEmailAndOrgId(String email, String orgId);
+
+    long deleteByOrgId(String orgId);
 }

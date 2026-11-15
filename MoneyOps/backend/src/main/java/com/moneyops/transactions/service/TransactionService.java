@@ -47,6 +47,17 @@ public class TransactionService {
     private static final String TOPIC_PAYMENT_EVENTS = "moneyops.payment.events";
     private static final String TOPIC_EXPENSE_EVENTS = "moneyops.expense.events";
 
+    public List<TransactionDto> getAllTransactions(String orgId) {
+        if (orgId == null || orgId.isBlank()) {
+            throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
+        }
+        return transactionStore.findAllByOrgId(orgId).stream()
+                .sorted(java.util.Comparator.comparing(Transaction::getTransactionDate,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .map(transactionMapper::toDto)
+                .collect(Collectors.toList());
+    }
+
     public Page<TransactionDto> getAllTransactions(String orgId, int page, int size) {
         if (orgId == null || orgId.isBlank()) {
             throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");

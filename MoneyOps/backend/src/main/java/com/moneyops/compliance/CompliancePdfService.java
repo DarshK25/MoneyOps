@@ -4,7 +4,7 @@ import com.lowagie.text.*;
 import com.lowagie.text.pdf.*;
 import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceStatus;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
 import com.moneyops.organizations.entity.BusinessOrganization;
 import com.moneyops.organizations.entity.RegulatoryProfile;
 import com.moneyops.organizations.repository.BusinessOrganizationRepository;
@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class CompliancePdfService {
 
-    private final InvoiceRepository invoiceRepository;
+    private final InvoiceDocumentStore invoiceStore;
     private final TransactionService transactionService;
     private final BusinessOrganizationRepository orgRepository;
     private final RegulatoryProfileRepository regulatoryProfileRepository;
@@ -46,7 +46,7 @@ public class CompliancePdfService {
         RegulatoryProfile profile = regulatoryProfileRepository.findByOrgIdAndDeletedAtIsNull(orgId).orElse(null);
 
         // Fetch Invoices in Date Range
-        List<Invoice> invoices = invoiceRepository.findAllByOrgIdAndDeletedAtIsNull(orgId).stream()
+        List<Invoice> invoices = invoiceStore.findAllByOrgId(orgId).stream()
                 .filter(inv -> {
                     LocalDate d = inv.getIssueDate();
                     if (d == null) return false;

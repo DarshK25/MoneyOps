@@ -5,7 +5,7 @@ import com.lowagie.text.pdf.*;
 import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceItem;
 import com.moneyops.invoices.entity.InvoiceStatus;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
 import com.moneyops.organizations.entity.BusinessOrganization;
 import com.moneyops.organizations.repository.BusinessOrganizationRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +25,7 @@ import java.time.format.DateTimeFormatter;
 @Slf4j
 public class InvoicePdfService {
 
-    private final InvoiceRepository invoiceRepository;
+    private final InvoiceDocumentStore invoiceStore;
     private final BusinessOrganizationRepository orgRepository;
 
     private static final Font TITLE_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 24, Color.BLACK);
@@ -37,7 +37,7 @@ public class InvoicePdfService {
     private static final Color ACCENT_COLOR = new Color(76, 187, 23); // MoneyOps Green
 
     public byte[] getPdfBytes(String invoiceId, String orgId) {
-        Invoice invoice = invoiceRepository.findByIdAndOrgIdAndDeletedAtIsNull(invoiceId, orgId)
+        Invoice invoice = invoiceStore.findByIdAndOrgId(invoiceId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found"));
 
         BusinessOrganization org = orgRepository.findByIdAndDeletedAtIsNull(orgId).orElse(null);

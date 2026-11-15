@@ -12,12 +12,13 @@ import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import com.moneyops.clients.entity.Client;
-import com.moneyops.clients.repository.ClientRepository;
 import com.moneyops.compliance.ComplianceService;
 import com.moneyops.compliance.dto.ComplianceSummaryDTO;
 import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceStatus;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.ClientDocumentStore;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
+import com.moneyops.jpa.persistence.TransactionDocumentStore;
 import com.moneyops.organizations.entity.BusinessOrganization;
 import com.moneyops.organizations.entity.RegulatoryProfile;
 import com.moneyops.organizations.repository.BusinessOrganizationRepository;
@@ -26,7 +27,6 @@ import com.moneyops.overview.dto.OverviewMetricsDTO;
 import com.moneyops.shared.exceptions.UnauthorizedException;
 import com.moneyops.transactions.entity.Transaction;
 import com.moneyops.transactions.entity.TransactionType;
-import com.moneyops.transactions.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -64,9 +64,9 @@ public class OverviewReportService {
     private static final Color TEXT_MUTED = new Color(100, 116, 139);
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US);
 
-    private final TransactionRepository transactionRepository;
-    private final InvoiceRepository invoiceRepository;
-    private final ClientRepository clientRepository;
+    private final TransactionDocumentStore transactionStore;
+    private final InvoiceDocumentStore invoiceStore;
+    private final ClientDocumentStore clientStore;
     private final BusinessOrganizationRepository organizationRepository;
     private final RegulatoryProfileRepository regulatoryProfileRepository;
     private final ComplianceService complianceService;
@@ -77,9 +77,9 @@ public class OverviewReportService {
         }
 
         PeriodRange range = resolvePeriod(period);
-        List<Transaction> allTransactions = transactionRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
-        List<Invoice> allInvoices = invoiceRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
-        List<Client> allClients = clientRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
+        List<Transaction> allTransactions = transactionStore.findAllByOrgId(orgId);
+        List<Invoice> allInvoices = invoiceStore.findAllByOrgId(orgId);
+        List<Client> allClients = clientStore.findAllByOrgId(orgId);
         BusinessOrganization organization = organizationRepository.findByIdAndDeletedAtIsNull(orgId).orElse(null);
         RegulatoryProfile regulatoryProfile = regulatoryProfileRepository.findByOrgIdAndDeletedAtIsNull(orgId).orElse(null);
 

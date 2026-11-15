@@ -20,4 +20,6 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, String> {
     List<UserEntity> findByOrgIdAndStatusAndDeletedAtIsNull(String orgId, String status);
     boolean existsByEmailAndOrgId(String email, String orgId);
     Optional<UserEntity> findByEmailAndOrgId(String email, String orgId);
+
+    long deleteByOrgId(String orgId);
 }

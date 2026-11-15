@@ -3,7 +3,7 @@ package com.moneyops.cashflow.service;
 import com.moneyops.cashflow.dto.*;
 import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceStatus;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
 import com.moneyops.transactions.dto.TransactionDto;
 import com.moneyops.transactions.service.TransactionService;
 import lombok.RequiredArgsConstructor;
@@ -21,14 +21,14 @@ import java.util.stream.Collectors;
 public class CashflowService {
 
     private final TransactionService transactionService;
-    private final InvoiceRepository invoiceRepository;
+    private final InvoiceDocumentStore invoiceStore;
 
     public CashflowSummaryDto getSummary(String orgId, int months) {
         LocalDate startDate = LocalDate.now().minusMonths(months).withDayOfMonth(1);
         LocalDate endDate = LocalDate.now().withDayOfMonth(LocalDate.now().lengthOfMonth());
 
         List<TransactionDto> transactions = transactionService.getTransactionsByDateRange(orgId, startDate, endDate);
-        List<Invoice> invoices = invoiceRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
+        List<Invoice> invoices = invoiceStore.findAllByOrgId(orgId);
 
         BigDecimal totalIncome = BigDecimal.ZERO;
         BigDecimal totalExpense = BigDecimal.ZERO;
@@ -104,7 +104,7 @@ public class CashflowService {
         BigDecimal avgIncome = last3Income.divide(BigDecimal.valueOf(3), RoundingMode.HALF_UP);
         BigDecimal avgExpense = last3Expense.divide(BigDecimal.valueOf(3), RoundingMode.HALF_UP);
 
-        List<Invoice> pendingInvoices = invoiceRepository.findAllByOrgIdAndDeletedAtIsNull(orgId).stream()
+        List<Invoice> pendingInvoices = invoiceStore.findAllByOrgId(orgId).stream()
                 .filter(i -> i.getStatus() == InvoiceStatus.SENT && i.getDueDate() != null && i.getDueDate().isAfter(LocalDate.now()))
                 .collect(Collectors.toList());
 

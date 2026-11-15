@@ -35,4 +35,6 @@ public interface TransactionJpaRepository extends JpaRepository<TransactionEntit
             WHERE t.orgId = :orgId AND t.type = :type AND t.deletedAt IS NULL
             """)
     BigDecimal sumAmountByOrgIdAndType(@Param("orgId") String orgId, @Param("type") String type);
+
+    long deleteByOrgId(String orgId);
 }

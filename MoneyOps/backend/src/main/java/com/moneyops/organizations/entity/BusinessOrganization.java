@@ -47,7 +47,7 @@ public class BusinessOrganization {
      */
     private String teamActionCodeHash;
 
-    private VerificationTier verificationTier = VerificationTier.UNVERIFIED;
+    private String verificationTier = "UNVERIFIED";
 
     // ── Step 1: Business Info ──────────────────────────────────────────────────
     private String legalName;

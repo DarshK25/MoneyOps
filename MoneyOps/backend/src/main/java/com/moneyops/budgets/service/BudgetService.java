@@ -3,13 +3,13 @@ package com.moneyops.budgets.service;
 import com.moneyops.budgets.dto.BudgetAnalysisDTO;
 import com.moneyops.budgets.dto.BudgetDTO;
 import com.moneyops.budgets.entity.Budget;
-import com.moneyops.budgets.repository.BudgetRepository;
+import com.moneyops.jpa.persistence.BudgetDocumentStore;
+import com.moneyops.jpa.persistence.TransactionDocumentStore;
 import com.moneyops.shared.exceptions.NotFoundException;
 import com.moneyops.shared.exceptions.UnauthorizedException;
 import com.moneyops.shared.exceptions.ValidationException;
 import com.moneyops.transactions.entity.Transaction;
 import com.moneyops.transactions.entity.TransactionType;
-import com.moneyops.transactions.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,8 +37,8 @@ public class BudgetService {
     private static final BigDecimal WARNING_THRESHOLD = BigDecimal.valueOf(80);
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
-    private final BudgetRepository budgetRepository;
-    private final TransactionRepository transactionRepository;
+    private final BudgetDocumentStore budgetStore;
+    private final TransactionDocumentStore transactionStore;
 
     public BudgetDTO createBudget(BudgetDTO request, String orgId, String userId) {
         if (orgId == null || orgId.isBlank()) {
@@ -53,7 +53,7 @@ public class BudgetService {
             budget.setUpdatedBy(userId);
         }
 
-        Budget saved = budgetRepository.save(budget);
+        Budget saved = budgetStore.save(budget);
         return toBudgetDto(saved, calculateMetrics(saved, false));
     }
 
@@ -62,7 +62,7 @@ public class BudgetService {
             return List.of();
         }
 
-        return budgetRepository.findAllByOrgIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).stream()
+        return budgetStore.findAllByOrgIdOrderByCreatedAtDesc(orgId).stream()
                 .map(budget -> toBudgetDto(budget, calculateMetrics(budget, false)))
                 .collect(Collectors.toList());
     }
@@ -79,14 +79,14 @@ public class BudgetService {
             budget.setUpdatedBy(userId);
         }
 
-        Budget saved = budgetRepository.save(budget);
+        Budget saved = budgetStore.save(budget);
         return toBudgetDto(saved, calculateMetrics(saved, false));
     }
 
     public void deleteBudget(String id, String orgId) {
         Budget budget = getActiveBudget(id, orgId);
         budget.setDeletedAt(LocalDateTime.now());
-        budgetRepository.save(budget);
+        budgetStore.save(budget);
     }
 
     public BudgetAnalysisDTO getBudgetAnalysis(String id, String orgId) {
@@ -100,7 +100,7 @@ public class BudgetService {
             throw new UnauthorizedException("Missing organization context");
         }
 
-        return budgetRepository.findByIdAndOrgIdAndDeletedAtIsNull(id, orgId)
+        return budgetStore.findByIdAndOrgId(id, orgId)
                 .orElseThrow(() -> new NotFoundException("Budget", id));
     }
 
@@ -258,8 +258,8 @@ public class BudgetService {
     }
 
     private BudgetMetrics calculateMetrics(Budget budget, boolean includeTransactions) {
-        List<Transaction> transactions = transactionRepository
-                .findByOrgIdAndTypeAndTransactionDateBetweenAndDeletedAtIsNull(
+        List<Transaction> transactions = transactionStore
+                .findByOrgIdAndTypeAndTransactionDateBetween(
                         budget.getOrgId(),
                         TransactionType.EXPENSE,
                         budget.getStartDate(),

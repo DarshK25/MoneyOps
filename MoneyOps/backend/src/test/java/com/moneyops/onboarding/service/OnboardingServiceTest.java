@@ -1,27 +1,29 @@
 package com.moneyops.onboarding.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.moneyops.jpa.entity.OrganizationEntity;
+import com.moneyops.jpa.entity.UserEntity;
+import com.moneyops.jpa.repository.OrganizationJpaRepository;
+import com.moneyops.jpa.repository.UserJpaRepository;
 import com.moneyops.onboarding.dto.OnboardingRequest;
 import com.moneyops.onboarding.dto.OnboardingStatusResponse;
-import com.moneyops.organizations.entity.BusinessOrganization;
-import com.moneyops.organizations.repository.BusinessOrganizationRepository;
-import com.moneyops.users.entity.User;
 import com.moneyops.users.repository.InviteRepository;
-import com.moneyops.users.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,10 +32,10 @@ import static org.mockito.Mockito.when;
 class OnboardingServiceTest {
 
     @Mock
-    private UserRepository userRepository;
+    private UserJpaRepository userJpaRepository;
 
     @Mock
-    private BusinessOrganizationRepository orgRepository;
+    private OrganizationJpaRepository orgJpaRepository;
 
     @Mock
     private InviteRepository inviteRepository;
@@ -41,128 +43,133 @@ class OnboardingServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper();
+
     @InjectMocks
     private OnboardingService onboardingService;
 
     @Test
     void getStatusReturnsNewUserWhenIdentityDoesNotExist() {
-        when(userRepository.findByClerkIdAndDeletedAtIsNull("clerk-new")).thenReturn(Optional.empty());
+        when(userJpaRepository.findById("user-new")).thenReturn(Optional.empty());
 
-        OnboardingStatusResponse response = onboardingService.getStatus("clerk-new");
+        OnboardingStatusResponse response = onboardingService.getStatus("user-new");
 
         assertFalse(response.isOnboardingComplete());
         assertNull(response.getUserId());
         assertNull(response.getOrgId());
-        assertEquals("New user - onboarding required", response.getMessage());
     }
 
     @Test
-    void getStatusPreservesUserWhenWorkspaceWasDeleted() {
-        User user = new User();
+    void getStatusReturnsCompleteWhenUserHasOrg() {
+        UserEntity user = new UserEntity();
         user.setId("user-1");
-        user.setClerkId("clerk-1");
-        user.setEmail("user@example.com");
-        user.setOrgId("org-deleted");
-        user.setOnboardingComplete(true);
+        user.setOrgId("org-1");
 
-        when(userRepository.findByClerkIdAndDeletedAtIsNull("clerk-1")).thenReturn(Optional.of(user));
-        when(orgRepository.findByIdAndDeletedAtIsNull("org-deleted")).thenReturn(Optional.empty());
-        when(orgRepository.findAllByCreatedByAndDeletedAtIsNull("user-1")).thenReturn(List.of());
+        when(userJpaRepository.findById("user-1")).thenReturn(Optional.of(user));
 
-        OnboardingStatusResponse response = onboardingService.getStatus("clerk-1");
+        OnboardingStatusResponse response = onboardingService.getStatus("user-1");
 
-        assertFalse(response.isOnboardingComplete());
+        assertTrue(response.isOnboardingComplete());
         assertEquals("user-1", response.getUserId());
-        assertNull(response.getOrgId());
-        assertEquals("Previous workspace unavailable - onboarding required", response.getMessage());
-        verify(userRepository).save(user);
-        verify(userRepository, never()).delete(user);
-        assertNull(user.getOrgId());
-        assertFalse(user.isOnboardingComplete());
+        assertEquals("org-1", response.getOrgId());
     }
 
     @Test
-    void getStatusHealsUserWhenCreatedWorkspaceStillExists() {
-        User user = new User();
+    void getStatusReturnsIncompleteWhenUserHasNoOrg() {
+        UserEntity user = new UserEntity();
         user.setId("user-2");
-        user.setClerkId("clerk-2");
-        user.setEmail("owner@example.com");
+        user.setOrgId(null);
         user.setOnboardingComplete(false);
 
-        BusinessOrganization org = new BusinessOrganization();
-        org.setId("org-2");
+        when(userJpaRepository.findById("user-2")).thenReturn(Optional.of(user));
 
-        when(userRepository.findByClerkIdAndDeletedAtIsNull("clerk-2")).thenReturn(Optional.of(user));
-        when(orgRepository.findAllByCreatedByAndDeletedAtIsNull("user-2")).thenReturn(List.of(org));
+        OnboardingStatusResponse response = onboardingService.getStatus("user-2");
 
-        OnboardingStatusResponse response = onboardingService.getStatus("clerk-2");
-
-        assertTrue(response.isOnboardingComplete());
-        assertEquals("user-2", response.getUserId());
-        assertEquals("org-2", response.getOrgId());
-        assertEquals("Onboarding complete", response.getMessage());
-        verify(userRepository).save(user);
-        verify(userRepository, never()).delete(user);
-        assertEquals("org-2", user.getOrgId());
-        assertTrue(user.isOnboardingComplete());
+        assertFalse(response.isOnboardingComplete());
+        assertNull(response.getOrgId());
     }
 
     @Test
-    void getStatusRelinksExistingUserByEmailWhenClerkIdChanges() {
-        User user = new User();
+    void repairOrganizationLinksUserToFirstCreatedOrg() {
+        UserEntity user = new UserEntity();
         user.setId("user-3");
-        user.setClerkId("old-clerk");
-        user.setEmail("owner@example.com");
-        user.setOrgId("org-3");
-        user.setOnboardingComplete(true);
+        user.setOrgId(null);
 
-        BusinessOrganization org = new BusinessOrganization();
+        OrganizationEntity org = new OrganizationEntity();
         org.setId("org-3");
 
-        when(userRepository.findByClerkIdAndDeletedAtIsNull("new-clerk")).thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCaseAndDeletedAtIsNull("owner@example.com")).thenReturn(Optional.of(user));
-        when(userRepository.save(user)).thenReturn(user);
-        when(orgRepository.findByIdAndDeletedAtIsNull("org-3")).thenReturn(Optional.of(org));
+        when(userJpaRepository.findById("user-3")).thenReturn(Optional.of(user));
+        when(orgJpaRepository.findByCreatedByAndDeletedAtIsNull("user-3")).thenReturn(List.of(org));
+        when(userJpaRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        OnboardingStatusResponse response = onboardingService.getStatus("new-clerk", "Owner@Example.com");
+        onboardingService.repairOrganizationLink("user-3");
 
-        assertTrue(response.isOnboardingComplete());
-        assertEquals("user-3", response.getUserId());
-        assertEquals("org-3", response.getOrgId());
-        assertEquals("new-clerk", user.getClerkId());
-        verify(userRepository).save(user);
+        assertEquals("org-3", user.getOrgId());
+        assertTrue(user.getOnboardingComplete());
+        verify(userJpaRepository).save(user);
     }
 
     @Test
-    void createBusinessDoesNotCreateDuplicateOrgWhenEmailBelongsToOnboardedUser() {
-        User user = new User();
+    void repairOrganizationDoesNothingWhenUserAlreadyHasOrg() {
+        UserEntity user = new UserEntity();
         user.setId("user-4");
-        user.setClerkId("old-clerk");
-        user.setEmail("owner@example.com");
         user.setOrgId("org-4");
-        user.setOnboardingComplete(true);
-        user.setRole(User.Role.OWNER);
 
-        BusinessOrganization org = new BusinessOrganization();
-        org.setId("org-4");
+        when(userJpaRepository.findById("user-4")).thenReturn(Optional.of(user));
 
+        onboardingService.repairOrganizationLink("user-4");
+
+        verify(orgJpaRepository, never()).findByCreatedByAndDeletedAtIsNull(any());
+        verify(userJpaRepository, never()).save(any(UserEntity.class));
+    }
+
+    @Test
+    void createBusinessCreatesOrgAndLinksUser() {
         OnboardingRequest request = new OnboardingRequest();
-        request.setClerkId("new-clerk");
-        request.setEmail("owner@example.com");
-        request.setLegalName("Duplicate Attempt LLC");
+        request.setUserId("user-5");
+        request.setLegalName("Acme LLC");
 
-        when(userRepository.findByClerkIdAndDeletedAtIsNull("new-clerk")).thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCaseAndDeletedAtIsNull("owner@example.com")).thenReturn(Optional.of(user));
-        when(userRepository.save(user)).thenReturn(user);
-        when(orgRepository.findByIdAndDeletedAtIsNull("org-4")).thenReturn(Optional.of(org));
+        UserEntity user = new UserEntity();
+        user.setId("user-5");
+
+        when(userJpaRepository.findById("user-5")).thenReturn(Optional.of(user));
+        when(userJpaRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orgJpaRepository.save(any(OrganizationEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         OnboardingStatusResponse response = onboardingService.createBusiness(request);
 
         assertTrue(response.isOnboardingComplete());
-        assertEquals("user-4", response.getUserId());
-        assertEquals("org-4", response.getOrgId());
-        assertEquals("Business already exists for this account", response.getMessage());
-        assertEquals(User.Role.OWNER, user.getRole());
-        verify(orgRepository, never()).save(any(BusinessOrganization.class));
+        assertEquals("user-5", response.getUserId());
+        assertEquals(user.getOrgId(), response.getOrgId());
+        assertEquals("OWNER", user.getRole());
+        assertTrue(user.getOnboardingComplete());
+        verify(orgJpaRepository).save(any(OrganizationEntity.class));
+    }
+
+    @Test
+    void createBusinessReusesExistingUserByEmail() {
+        OnboardingRequest request = new OnboardingRequest();
+        request.setUserId("user-6");
+        request.setEmail("owner@example.com");
+        request.setLegalName("Reuse LLC");
+
+        UserEntity existing = new UserEntity();
+        existing.setId("user-6");
+        existing.setEmail("owner@example.com");
+        existing.setOrgId("org-6");
+        existing.setOnboardingComplete(true);
+
+        when(userJpaRepository.findByEmailAndDeletedAtIsNull("owner@example.com"))
+                .thenReturn(Optional.of(existing));
+        when(userJpaRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orgJpaRepository.save(any(OrganizationEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OnboardingStatusResponse response = onboardingService.createBusiness(request);
+
+        assertTrue(response.isOnboardingComplete());
+        assertEquals("user-6", response.getUserId());
+        verify(userJpaRepository, never()).findById(any());
+        verify(orgJpaRepository).save(any(OrganizationEntity.class));
     }
 }

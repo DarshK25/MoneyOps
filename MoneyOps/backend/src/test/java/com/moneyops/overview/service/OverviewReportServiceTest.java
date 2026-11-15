@@ -1,19 +1,19 @@
 package com.moneyops.overview.service;
 
 import com.moneyops.clients.entity.Client;
-import com.moneyops.clients.repository.ClientRepository;
 import com.moneyops.compliance.ComplianceService;
 import com.moneyops.compliance.dto.ComplianceSummaryDTO;
 import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceStatus;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.ClientDocumentStore;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
+import com.moneyops.jpa.persistence.TransactionDocumentStore;
 import com.moneyops.organizations.entity.BusinessOrganization;
 import com.moneyops.organizations.repository.BusinessOrganizationRepository;
 import com.moneyops.organizations.repository.RegulatoryProfileRepository;
 import com.moneyops.overview.dto.OverviewMetricsDTO;
 import com.moneyops.transactions.entity.Transaction;
 import com.moneyops.transactions.entity.TransactionType;
-import com.moneyops.transactions.repository.TransactionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,13 +34,13 @@ import static org.mockito.Mockito.when;
 class OverviewReportServiceTest {
 
     @Mock
-    private TransactionRepository transactionRepository;
+    private TransactionDocumentStore transactionStore;
 
     @Mock
-    private InvoiceRepository invoiceRepository;
+    private InvoiceDocumentStore invoiceStore;
 
     @Mock
-    private ClientRepository clientRepository;
+    private ClientDocumentStore clientStore;
 
     @Mock
     private BusinessOrganizationRepository organizationRepository;
@@ -99,9 +99,9 @@ class OverviewReportServiceTest {
                 .totalGstCollected(BigDecimal.ZERO)
                 .build();
 
-        when(transactionRepository.findAllByOrgIdAndDeletedAtIsNull("org-1")).thenReturn(List.of(income, expense));
-        when(invoiceRepository.findAllByOrgIdAndDeletedAtIsNull("org-1")).thenReturn(List.of(overdue));
-        when(clientRepository.findAllByOrgIdAndDeletedAtIsNull("org-1")).thenReturn(List.of(client));
+        when(transactionStore.findAllByOrgId("org-1")).thenReturn(List.of(income, expense));
+        when(invoiceStore.findAllByOrgId("org-1")).thenReturn(List.of(overdue));
+        when(clientStore.findAllByOrgId("org-1")).thenReturn(List.of(client));
         when(organizationRepository.findByIdAndDeletedAtIsNull("org-1")).thenReturn(Optional.of(organization));
         when(regulatoryProfileRepository.findByOrgIdAndDeletedAtIsNull("org-1")).thenReturn(Optional.empty());
         when(complianceService.getComplianceSummary("org-1")).thenReturn(complianceSummary);

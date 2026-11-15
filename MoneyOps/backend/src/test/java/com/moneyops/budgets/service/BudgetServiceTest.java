@@ -3,10 +3,10 @@ package com.moneyops.budgets.service;
 import com.moneyops.budgets.dto.BudgetAnalysisDTO;
 import com.moneyops.budgets.dto.BudgetDTO;
 import com.moneyops.budgets.entity.Budget;
-import com.moneyops.budgets.repository.BudgetRepository;
+import com.moneyops.jpa.persistence.BudgetDocumentStore;
+import com.moneyops.jpa.persistence.TransactionDocumentStore;
 import com.moneyops.transactions.entity.Transaction;
 import com.moneyops.transactions.entity.TransactionType;
-import com.moneyops.transactions.repository.TransactionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -28,10 +28,10 @@ import static org.mockito.Mockito.when;
 class BudgetServiceTest {
 
     @Mock
-    private BudgetRepository budgetRepository;
+    private BudgetDocumentStore budgetStore;
 
     @Mock
-    private TransactionRepository transactionRepository;
+    private TransactionDocumentStore transactionStore;
 
     @InjectMocks
     private BudgetService budgetService;
@@ -48,8 +48,8 @@ class BudgetServiceTest {
         category.setLimit(BigDecimal.valueOf(1000));
         request.setCategories(List.of(category));
 
-        when(budgetRepository.save(any(Budget.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(transactionRepository.findByOrgIdAndTypeAndTransactionDateBetweenAndDeletedAtIsNull(
+        when(budgetStore.save(any(Budget.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(transactionStore.findByOrgIdAndTypeAndTransactionDateBetween(
                 any(),
                 any(),
                 any(),
@@ -108,8 +108,8 @@ class BudgetServiceTest {
         ignoredTxn.setDescription("Taxi");
         ignoredTxn.setAmount(BigDecimal.valueOf(25));
 
-        when(budgetRepository.findByIdAndOrgIdAndDeletedAtIsNull("budget-1", "org-1")).thenReturn(Optional.of(budget));
-        when(transactionRepository.findByOrgIdAndTypeAndTransactionDateBetweenAndDeletedAtIsNull(
+        when(budgetStore.findByIdAndOrgId("budget-1", "org-1")).thenReturn(Optional.of(budget));
+        when(transactionStore.findByOrgIdAndTypeAndTransactionDateBetween(
                 "org-1",
                 TransactionType.EXPENSE,
                 LocalDate.of(2026, 4, 1),
@@ -134,6 +134,6 @@ class BudgetServiceTest {
         assertEquals(BigDecimal.valueOf(60), operationsResult.getActual());
         assertEquals(1, operationsResult.getTransactions().size());
 
-        verify(budgetRepository).findByIdAndOrgIdAndDeletedAtIsNull("budget-1", "org-1");
+        verify(budgetStore).findByIdAndOrgId("budget-1", "org-1");
     }
 }

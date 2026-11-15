@@ -14,8 +14,9 @@ import java.util.List;
 public class OnboardingRequest {
 
     // User ID from OAuth2 JWT
-    private String userId;
-    private String email;     // user's email
+private String userId;
+private String clerkId;
+private String email;     // user's email
     private String name;      // user's personal name (not the business name)
 
     // ── Step 1: BusinessInfoStep ───────────────────────────────────────────────

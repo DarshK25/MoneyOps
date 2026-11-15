@@ -167,7 +167,7 @@ public class OrganizationDocumentStore {
         entity.setUpdatedAt(org.getUpdatedAt());
         entity.setDeletedAt(org.getDeletedAt());
         if (org.getVerificationTier() != null) {
-            entity.setVerificationTier(org.getVerificationTier().name());
+            entity.setVerificationTier(org.getVerificationTier());
         }
         if (org.getTeamActionCodeHash() != null) {
             setTeamActionCodeHash(entity, org.getTeamActionCodeHash());

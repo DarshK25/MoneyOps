@@ -1,7 +1,7 @@
 package com.moneyops.payments.controller;
 
 import com.moneyops.invoices.entity.Invoice;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
 import com.moneyops.payments.dto.CreateOrderRequest;
 import com.moneyops.payments.dto.RazorpayOrderResponse;
 import com.moneyops.payments.service.RazorpayService;
@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentController {
 
     private final RazorpayService razorpayService;
-    private final InvoiceRepository invoiceRepository;
+    private final InvoiceDocumentStore invoiceStore;
 
     @PostMapping("/create-order")
     public ResponseEntity<RazorpayOrderResponse> createOrder(@RequestBody CreateOrderRequest request) {
@@ -41,7 +41,7 @@ public class PaymentController {
     public ResponseEntity<RazorpayOrderResponse> payInvoiceViaRazorpay(@PathVariable String id) {
         try {
             String orgId = OrgContext.getOrgId();
-            Invoice invoice = invoiceRepository.findByIdAndOrgIdAndDeletedAtIsNull(id, orgId)
+            Invoice invoice = invoiceStore.findByIdAndOrgId(id, orgId)
                     .orElseThrow(() -> new RuntimeException("Invoice not found"));
 
             CreateOrderRequest orderRequest = new CreateOrderRequest();

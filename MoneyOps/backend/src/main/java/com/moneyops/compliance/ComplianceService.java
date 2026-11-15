@@ -1,17 +1,18 @@
 package com.moneyops.compliance;
 
 import com.moneyops.clients.entity.Client;
-import com.moneyops.clients.repository.ClientRepository;
 import com.moneyops.documents.entity.MoneyOpsDocument;
 import com.moneyops.documents.repository.DocumentRepository;
 import com.moneyops.invoices.entity.Invoice;
+import com.moneyops.compliance.dto.ComplianceSummaryDTO;
 import com.moneyops.invoices.entity.InvoiceStatus;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.ClientDocumentStore;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
+import com.moneyops.jpa.persistence.TransactionDocumentStore;
 import com.moneyops.organizations.entity.BusinessOrganization;
 import com.moneyops.organizations.repository.BusinessOrganizationRepository;
 import com.moneyops.transactions.entity.Transaction;
 import com.moneyops.transactions.entity.TransactionType;
-import com.moneyops.transactions.repository.TransactionRepository;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,12 +43,66 @@ public class ComplianceService {
     private static final Set<String> TDS_194C_CATEGORIES = Set.of("CONTRACTOR", "SUBCONTRACTOR");
     private static final Set<String> TDS_DEDUCTOR_HINTS = Set.of("infosys", "tcs", "wipro", "lemon tree", "marriott", "bluedart", "blue dart");
 
-    private final InvoiceRepository invoiceRepository;
-    private final ClientRepository clientRepository;
+    private final InvoiceDocumentStore invoiceStore;
+    private final ClientDocumentStore clientStore;
     private final DocumentRepository documentRepository;
-    private final TransactionRepository transactionRepository;
+    private final TransactionDocumentStore transactionStore;
     private final BusinessOrganizationRepository businessOrganizationRepository;
     private final ComplianceMetadataService complianceMetadataService;
+
+    public ComplianceSummaryDTO getComplianceSummary(String orgId) {
+        if (orgId == null || orgId.isBlank()) return ComplianceSummaryDTO.builder().build();
+
+        List<Invoice> invoices = invoiceStore.findAllByOrgId(orgId);
+        long totalInvoices = invoices.size();
+        long paidInvoices = invoices.stream().filter(i -> i.getStatus() == InvoiceStatus.PAID).count();
+        long overdueInvoices = invoices.stream().filter(i -> i.getStatus() == InvoiceStatus.OVERDUE).count();
+
+        int currentYear = LocalDate.now().getYear();
+        int fyStartYear = LocalDate.now().getMonthValue() >= 4 ? currentYear : currentYear - 1;
+        LocalDate fyStart = LocalDate.of(fyStartYear, 4, 1);
+
+        BigDecimal totalGst = invoices.stream()
+                .filter(i -> i.getStatus() != InvoiceStatus.DRAFT)
+                .filter(i -> i.getIssueDate() != null && !i.getIssueDate().isBefore(fyStart))
+                .map(i -> i.getGstTotal() != null ? i.getGstTotal() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BusinessOrganization profile = businessOrganizationRepository.findByIdAndDeletedAtIsNull(orgId).orElse(null);
+        List<String> missingFields = new ArrayList<>();
+        double completeness = 0.0;
+        int totalFields = 5;
+        int filledFields = 0;
+
+        if (profile != null) {
+            if (profile.getGstin() != null && !profile.getGstin().isBlank()) filledFields++;
+            else missingFields.add("GSTIN is missing. Update your organization profile.");
+
+            if (profile.getPanNumber() != null && !profile.getPanNumber().isBlank()) filledFields++;
+            else missingFields.add("PAN is missing. Tax filings may be blocked.");
+
+            if (profile.getTanNumber() != null && !profile.getTanNumber().isBlank()) filledFields++;
+            else missingFields.add("TAN is missing.");
+
+            if (profile.getCin() != null && !profile.getCin().isBlank()) filledFields++;
+            else missingFields.add("CIN/LLPIN is missing.");
+
+            if (profile.getMsmeNumber() != null && !profile.getMsmeNumber().isBlank()) filledFields++;
+        } else {
+            missingFields.add("Organization profile is missing. Please complete your organization setup.");
+        }
+
+        completeness = ((double) filledFields / totalFields) * 100.0;
+
+        return ComplianceSummaryDTO.builder()
+                .totalInvoices(totalInvoices)
+                .paidInvoices(paidInvoices)
+                .overdueInvoices(overdueInvoices)
+                .totalGstCollected(totalGst)
+                .regulatoryCompletenessPercentage(completeness)
+                .missingComplianceFields(missingFields)
+                .build();
+    }
 
     @Data
     public static class DeadlineDTO {
@@ -1018,11 +1073,11 @@ public class ComplianceService {
     }
 
     private List<Invoice> getInvoices(String orgId) {
-        return orgId == null || orgId.isBlank() ? List.of() : invoiceRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
+        return orgId == null || orgId.isBlank() ? List.of() : invoiceStore.findAllByOrgId(orgId);
     }
 
     private List<Client> getClients(String orgId) {
-        return orgId == null || orgId.isBlank() ? List.of() : clientRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
+        return orgId == null || orgId.isBlank() ? List.of() : clientStore.findAllByOrgId(orgId);
     }
 
     private List<MoneyOpsDocument> getDocuments(String orgId) {
@@ -1030,7 +1085,7 @@ public class ComplianceService {
     }
 
     private List<Transaction> getTransactions(String orgId) {
-        return orgId == null || orgId.isBlank() ? List.of() : transactionRepository.findAllByOrgIdAndDeletedAtIsNull(orgId);
+        return orgId == null || orgId.isBlank() ? List.of() : transactionStore.findAllByOrgId(orgId);
     }
 
     private List<Transaction> expenseTransactions(List<Transaction> transactions) {

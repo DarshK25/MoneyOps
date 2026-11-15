@@ -32,4 +32,6 @@ public interface InvoiceJpaRepository extends JpaRepository<InvoiceEntity, Strin
               AND i.status NOT IN ('PAID', 'DRAFT')
             """)
     List<InvoiceEntity> findOverdueByOrgId(@Param("orgId") String orgId, @Param("now") LocalDate now);
+
+    long deleteByOrgId(String orgId);
 }

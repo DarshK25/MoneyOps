@@ -44,4 +44,6 @@ public class RecurringInvoice {
 
     @LastModifiedDate
     private LocalDateTime updatedAt;
+
+    private LocalDateTime deletedAt;
 }

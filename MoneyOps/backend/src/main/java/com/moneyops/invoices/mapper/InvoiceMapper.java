@@ -10,6 +10,8 @@ import com.moneyops.invoices.entity.InvoiceStatus;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Component
@@ -102,7 +104,7 @@ public class InvoiceMapper {
         return dto;
     }
 
-    public InvoiceItem toItemEntity(InvoiceItemDto dto, UUID invoiceId) {
+    public InvoiceItem toItemEntity(InvoiceItemDto dto, Invoice invoice) {
         InvoiceItem item = new InvoiceItem();
         item.setType(InvoiceItem.ItemType.valueOf(dto.getType()));
         item.setDescription(dto.getDescription());

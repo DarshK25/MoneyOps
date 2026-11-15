@@ -19,7 +19,12 @@ public class StringToUuidConverter implements AttributeConverter<String, String>
         if (id.length() == 24 && id.matches("[0-9a-fA-F]{24}")) {
             return UUID.nameUUIDFromBytes(("moneyops:" + id).getBytes(StandardCharsets.UTF_8)).toString();
         }
-        return id;
+        try {
+            return UUID.fromString(id).toString();
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "ID is neither a 24-char ObjectId nor a UUID: " + id, e);
+        }
     }
 
     @Override

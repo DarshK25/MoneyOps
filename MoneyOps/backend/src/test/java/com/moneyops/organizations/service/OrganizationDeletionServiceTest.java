@@ -6,6 +6,13 @@ import com.moneyops.clients.entity.Client;
 import com.moneyops.documents.entity.MoneyOpsDocument;
 import com.moneyops.invites.TeamInvite;
 import com.moneyops.invoices.entity.Invoice;
+import com.moneyops.jpa.repository.BudgetJpaRepository;
+import com.moneyops.jpa.repository.ClientJpaRepository;
+import com.moneyops.jpa.repository.InvoiceJpaRepository;
+import com.moneyops.jpa.repository.OrganizationJpaRepository;
+import com.moneyops.jpa.repository.RecurringInvoiceJpaRepository;
+import com.moneyops.jpa.repository.TransactionJpaRepository;
+import com.moneyops.jpa.repository.UserJpaRepository;
 import com.moneyops.orchestrator.entity.OrchestratorActivity;
 import com.moneyops.orchestrator.entity.VoiceConversation;
 import com.moneyops.organizations.entity.BusinessOrganization;
@@ -43,6 +50,27 @@ class OrganizationDeletionServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private InvoiceJpaRepository invoiceJpaRepository;
+
+    @Mock
+    private ClientJpaRepository clientJpaRepository;
+
+    @Mock
+    private TransactionJpaRepository transactionJpaRepository;
+
+    @Mock
+    private BudgetJpaRepository budgetJpaRepository;
+
+    @Mock
+    private RecurringInvoiceJpaRepository recurringInvoiceJpaRepository;
+
+    @Mock
+    private UserJpaRepository userJpaRepository;
+
+    @Mock
+    private OrganizationJpaRepository organizationJpaRepository;
+
     @InjectMocks
     private OrganizationDeletionService organizationDeletionService;
 
@@ -65,6 +93,13 @@ class OrganizationDeletionServiceTest {
         when(mongoTemplate.remove(any(Query.class), eq(User.class))).thenReturn(DeleteResult.acknowledged(4));
         when(mongoTemplate.remove(any(Query.class), eq(BusinessOrganization.class))).thenReturn(DeleteResult.acknowledged(1));
         when(userRepository.findByIdAndDeletedAtIsNull("user-456")).thenReturn(Optional.of(requester));
+        when(transactionJpaRepository.deleteByOrgId("org-123")).thenReturn(3L);
+        when(invoiceJpaRepository.deleteByOrgId("org-123")).thenReturn(4L);
+        when(clientJpaRepository.deleteByOrgId("org-123")).thenReturn(5L);
+        when(budgetJpaRepository.deleteByOrgId("org-123")).thenReturn(2L);
+        when(recurringInvoiceJpaRepository.deleteByOrgId("org-123")).thenReturn(1L);
+        when(userJpaRepository.deleteByOrgId("org-123")).thenReturn(3L);
+        when(organizationJpaRepository.existsById("org-123")).thenReturn(true);
 
         organizationDeletionService.deleteOrganizationPermanently("org-123", "user-456", "4321");
 
@@ -82,5 +117,12 @@ class OrganizationDeletionServiceTest {
         verify(mongoTemplate).remove(any(Query.class), eq(VoiceConversation.class));
         verify(mongoTemplate, times(2)).remove(any(Query.class), eq(User.class));
         verify(mongoTemplate).remove(any(Query.class), eq(BusinessOrganization.class));
+        verify(invoiceJpaRepository).deleteByOrgId("org-123");
+        verify(clientJpaRepository).deleteByOrgId("org-123");
+        verify(transactionJpaRepository).deleteByOrgId("org-123");
+        verify(budgetJpaRepository).deleteByOrgId("org-123");
+        verify(recurringInvoiceJpaRepository).deleteByOrgId("org-123");
+        verify(userJpaRepository).deleteByOrgId("org-123");
+        verify(organizationJpaRepository).deleteById("org-123");
     }
 }

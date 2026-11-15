@@ -42,4 +42,5 @@ public class BusinessOrganizationDto {
     private String iecCode;
     private String professionalTaxReg;
     private String currency;
+    private String verificationTier;
 }

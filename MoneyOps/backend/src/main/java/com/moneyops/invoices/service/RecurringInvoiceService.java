@@ -1,6 +1,6 @@
 package com.moneyops.invoices.service;
 
-import com.moneyops.clients.repository.ClientRepository;
+import com.moneyops.clients.entity.Client;
 import com.moneyops.invoices.dto.InvoiceDto;
 import com.moneyops.invoices.dto.InvoiceItemDto;
 import com.moneyops.invoices.dto.RecurringInvoiceDto;
@@ -8,10 +8,11 @@ import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceItem;
 import com.moneyops.invoices.entity.RecurringInvoice;
 import com.moneyops.invoices.mapper.RecurringInvoiceMapper;
-import com.moneyops.invoices.repository.InvoiceRepository;
-import com.moneyops.invoices.repository.RecurringInvoiceRepository;
 import com.moneyops.invoices.validator.InvoiceValidator;
 import com.moneyops.invoices.mapper.InvoiceMapper;
+import com.moneyops.jpa.persistence.ClientDocumentStore;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
+import com.moneyops.jpa.persistence.RecurringInvoiceDocumentStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,12 +32,12 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Transactional
 public class RecurringInvoiceService {
 
-    private final RecurringInvoiceRepository recurringInvoiceRepository;
+    private final RecurringInvoiceDocumentStore recurringInvoiceStore;
     private final RecurringInvoiceMapper recurringInvoiceMapper;
-    private final InvoiceRepository invoiceRepository;
+    private final InvoiceDocumentStore invoiceStore;
     private final InvoiceService invoiceService;
     private final InvoiceMapper invoiceMapper;
-    private final ClientRepository clientRepository;
+    private final ClientDocumentStore clientStore;
     private final InvoiceValidator invoiceValidator;
 
     public RecurringInvoiceDto createRecurringInvoice(RecurringInvoiceDto dto, String orgId, String userId) {
@@ -45,7 +46,7 @@ public class RecurringInvoiceService {
         }
 
         if (dto.getClientId() != null) {
-            clientRepository.findByIdAndOrgIdAndDeletedAtIsNull(dto.getClientId(), orgId)
+            clientStore.findByIdAndOrgId(dto.getClientId(), orgId)
                     .ifPresentOrElse(client -> {
                         dto.setClientName(client.getName());
                         dto.setClientEmail(client.getEmail());
@@ -73,24 +74,23 @@ public class RecurringInvoiceService {
             entity.setInterval(1);
         }
 
-        RecurringInvoice saved = recurringInvoiceRepository.save(entity);
+        RecurringInvoice saved = recurringInvoiceStore.save(entity);
         return recurringInvoiceMapper.toDto(saved);
     }
 
     public List<RecurringInvoiceDto> getActiveRecurringInvoices(String orgId) {
-        List<RecurringInvoice> entities = recurringInvoiceRepository.findByOrgIdAndIsActiveTrue(orgId);
+        List<RecurringInvoice> entities = recurringInvoiceStore.findActiveByOrgId(orgId);
         return entities.stream()
                 .map(recurringInvoiceMapper::toDto)
                 .collect(Collectors.toList());
     }
 
     public RecurringInvoiceDto updateRecurringInvoice(String id, RecurringInvoiceDto dto, String orgId) {
-        RecurringInvoice existing = recurringInvoiceRepository.findByIdAndOrgId(id, orgId).stream()
-                .findFirst()
+        RecurringInvoice existing = recurringInvoiceStore.findByIdAndOrgId(id, orgId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recurring invoice not found"));
 
         if (dto.getClientId() != null && !dto.getClientId().equals(existing.getClientId())) {
-            clientRepository.findByIdAndOrgIdAndDeletedAtIsNull(dto.getClientId(), orgId)
+            clientStore.findByIdAndOrgId(dto.getClientId(), orgId)
                     .ifPresentOrElse(client -> {
                         dto.setClientName(client.getName());
                         dto.setClientEmail(client.getEmail());
@@ -111,23 +111,21 @@ public class RecurringInvoiceService {
             updated.setIsActive(existing.getIsActive());
         }
 
-        RecurringInvoice saved = recurringInvoiceRepository.save(updated);
+        RecurringInvoice saved = recurringInvoiceStore.save(updated);
         return recurringInvoiceMapper.toDto(saved);
     }
 
     public void deactivateRecurringInvoice(String id, String orgId) {
-        RecurringInvoice existing = recurringInvoiceRepository.findByIdAndOrgId(id, orgId).stream()
-                .findFirst()
+        RecurringInvoice existing = recurringInvoiceStore.findByIdAndOrgId(id, orgId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recurring invoice not found"));
 
         existing.setIsActive(false);
         existing.setUpdatedAt(LocalDateTime.now());
-        recurringInvoiceRepository.save(existing);
+        recurringInvoiceStore.save(existing);
     }
 
     public Invoice generateInvoiceFromRecurring(String recurringInvoiceId, String orgId, String userId) {
-        RecurringInvoice recurring = recurringInvoiceRepository.findByIdAndOrgId(recurringInvoiceId, orgId).stream()
-                .findFirst()
+        RecurringInvoice recurring = recurringInvoiceStore.findByIdAndOrgId(recurringInvoiceId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recurring invoice not found"));
 
         if (!recurring.getIsActive()) {
@@ -179,11 +177,11 @@ public class RecurringInvoiceService {
         invoice.setCreatedAt(LocalDateTime.now());
         invoice.setUpdatedAt(LocalDateTime.now());
 
-        Invoice saved = invoiceRepository.save(invoice);
+        Invoice saved = invoiceStore.save(invoice);
 
         recurring.setLastGenerated(issueDate);
         recurring.setUpdatedAt(LocalDateTime.now());
-        recurringInvoiceRepository.save(recurring);
+        recurringInvoiceStore.save(recurring);
 
         return saved;
     }
@@ -194,7 +192,7 @@ public class RecurringInvoiceService {
 
     public void processDueRecurringInvoices() {
         LocalDate now = LocalDate.now();
-        List<RecurringInvoice> activeInvoices = recurringInvoiceRepository.findByIsActiveTrueAndLastGeneratedLessThanEqual(now);
+        List<RecurringInvoice> activeInvoices = recurringInvoiceStore.findDueActive(now);
 
         for (RecurringInvoice recurring : activeInvoices) {
             try {

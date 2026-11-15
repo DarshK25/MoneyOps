@@ -2,11 +2,11 @@ package com.moneyops.bulk.service;
 
 import com.moneyops.bulk.dto.BulkUploadResponse;
 import com.moneyops.clients.entity.Client;
-import com.moneyops.clients.repository.ClientRepository;
 import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceItem;
 import com.moneyops.invoices.entity.InvoiceStatus;
-import com.moneyops.invoices.repository.InvoiceRepository;
+import com.moneyops.jpa.persistence.ClientDocumentStore;
+import com.moneyops.jpa.persistence.InvoiceDocumentStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -34,8 +34,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class BulkUploadService {
 
-    private final InvoiceRepository invoiceRepository;
-    private final ClientRepository clientRepository;
+    private final InvoiceDocumentStore invoiceStore;
+    private final ClientDocumentStore clientStore;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
@@ -69,7 +69,7 @@ public class BulkUploadService {
                 try {
                     Invoice invoice = parseInvoiceLine(line, orgId);
                     if (invoice != null) {
-                        invoiceRepository.save(invoice);
+                        invoiceStore.save(invoice);
                         response.getSuccessfulIds().add(invoice.getId());
                         successCount++;
                     }
@@ -119,7 +119,7 @@ public class BulkUploadService {
                 try {
                     Client client = parseClientLine(line, orgId);
                     if (client != null) {
-                        clientRepository.save(client);
+                        clientStore.save(client);
                         response.getSuccessfulIds().add(client.getId());
                         successCount++;
                     }
@@ -259,7 +259,7 @@ public class BulkUploadService {
         }
 
         // Check for duplicate email within org
-        if (!email.isEmpty() && clientRepository.existsByEmailAndOrgIdAndDeletedAtIsNull(email, orgId)) {
+        if (!email.isEmpty() && clientStore.existsByEmailAndOrgId(email, orgId)) {
             throw new IllegalArgumentException("Client with email " + email + " already exists");
         }
 

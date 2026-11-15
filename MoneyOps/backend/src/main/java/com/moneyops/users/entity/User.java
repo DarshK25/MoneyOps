@@ -23,7 +23,9 @@ public class User {
 
     @Indexed
     private String orgId;      // 🔗 Tenant isolation
-    
+
+    private String clerkId;
+
     private String name;
 
     @Indexed(unique = true)

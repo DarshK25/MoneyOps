@@ -1,7 +1,12 @@
 """
 MoneyOps — MongoDB ↔ PostgreSQL Reconciliation Script
 
-Compares all records across 5 dual-written entities and reports mismatches.
+Compares records across the 5 migrated entities and reports mismatches.
+
+NOTE (2026-11-13): Postgres is now the single system of record for these
+entities — the backend no longer reads or writes Mongo for them. Run this
+script once more to verify the final cutover (expect: Postgres-only rows,
+"Only in Mongo" = historical leftovers), then keep it for reference.
 """
 import argparse
 import os

@@ -14,9 +14,11 @@ public class TransactionDto {
     private String clientId;
     private String invoiceId;
     private String type;
-    private BigDecimal amount;
-    private String currency;
-    private LocalDate transactionDate;
+private BigDecimal amount;
+private String currency;
+private String vendor;
+private String source;
+private LocalDate transactionDate;
     private String category;
     private String description;
     private String paymentMethod;

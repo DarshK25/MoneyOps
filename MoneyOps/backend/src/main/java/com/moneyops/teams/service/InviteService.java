@@ -1,6 +1,6 @@
 package com.moneyops.teams.service;
 
-import com.moneyops.invites.EmailService;
+import com.moneyops.email.EmailService;
 import com.moneyops.invites.TeamInvite;
 import com.moneyops.invites.TeamInviteRepository;
 import com.moneyops.organizations.entity.BusinessOrganization;
@@ -50,7 +50,7 @@ public class InviteService {
         String organizationName = organization.getTradingName() != null && !organization.getTradingName().isBlank()
                 ? organization.getTradingName()
                 : organization.getLegalName();
-        emailService.sendInviteEmail(normalizedEmail, savedInvite.getToken(), organizationName, normalizedRole, teamActionCode);
+        emailService.sendInviteEmail(normalizedEmail, savedInvite.getToken(), organizationName, normalizedRole);
 
         return InviteDTO.builder()
                 .email(savedInvite.getEmail())

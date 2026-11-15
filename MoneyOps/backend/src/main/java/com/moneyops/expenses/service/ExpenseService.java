@@ -2,6 +2,7 @@ package com.moneyops.expenses.service;
 
 import com.moneyops.expenses.dto.ExpenseDTO;
 import com.moneyops.expenses.dto.ExpenseSummaryDTO;
+import com.moneyops.jpa.persistence.TransactionDocumentStore;
 import com.moneyops.security.team.TeamActionAuthorizationService;
 import com.moneyops.shared.dto.PageResponse;
 import com.moneyops.shared.exceptions.NotFoundException;
@@ -9,26 +10,21 @@ import com.moneyops.shared.exceptions.UnauthorizedException;
 import com.moneyops.shared.exceptions.ValidationException;
 import com.moneyops.transactions.entity.Transaction;
 import com.moneyops.transactions.entity.TransactionType;
-import com.moneyops.transactions.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,8 +49,7 @@ public class ExpenseService {
             "Other"
     );
 
-    private final MongoTemplate mongoTemplate;
-    private final TransactionRepository transactionRepository;
+    private final TransactionDocumentStore transactionStore;
     private final TeamActionAuthorizationService teamActionAuthorizationService;
 
     public PageResponse<ExpenseDTO> getExpenses(
@@ -65,17 +60,18 @@ public class ExpenseService {
             LocalDate dateFrom,
             LocalDate dateTo
     ) {
-        Query query = buildExpenseQuery(requireOrgId(orgId), category, dateFrom, dateTo);
-        query.with(Sort.by(Sort.Direction.DESC, "transactionDate").and(Sort.by(Sort.Direction.DESC, "createdAt")));
+        List<Transaction> expenses = loadExpenses(requireOrgId(orgId), category, dateFrom, dateTo);
 
-        long total = mongoTemplate.count(query, Transaction.class);
-        query.skip((long) page * size).limit(size);
+        long total = expenses.size();
+        int fromIndex = (int) Math.min((long) page * size, expenses.size());
+        int toIndex = Math.min(fromIndex + size, expenses.size());
 
-        List<ExpenseDTO> content = mongoTemplate.find(query, Transaction.class).stream()
+        List<ExpenseDTO> content = expenses.subList(fromIndex, toIndex).stream()
                 .map(this::toExpenseDto)
                 .toList();
 
-        return PageResponse.from(new PageImpl<>(content, PageRequest.of(page, size), total));
+        return PageResponse.from(new org.springframework.data.domain.PageImpl<>(
+                content, org.springframework.data.domain.PageRequest.of(page, size), total));
     }
 
     public ExpenseDTO createExpense(ExpenseDTO request, String orgId, String userId) {
@@ -93,7 +89,7 @@ public class ExpenseService {
         transaction.setStatus(firstNonBlank(request.getStatus(), "COMPLETED"));
         applyRequest(transaction, request);
 
-        return toExpenseDto(transactionRepository.save(transaction));
+        return toExpenseDto(transactionStore.save(transaction));
     }
 
     public ExpenseDTO updateExpense(String id, ExpenseDTO request, String orgId) {
@@ -105,13 +101,12 @@ public class ExpenseService {
             transaction.setStatus(request.getStatus().trim().toUpperCase(Locale.ROOT));
         }
 
-        return toExpenseDto(transactionRepository.save(transaction));
+        return toExpenseDto(transactionStore.save(transaction));
     }
 
     public void deleteExpense(String id, String orgId) {
-        Transaction transaction = getExpenseTransaction(id, orgId);
-        transaction.setDeletedAt(java.time.LocalDateTime.now());
-        transactionRepository.save(transaction);
+        getExpenseTransaction(id, orgId);
+        transactionStore.softDelete(id, requireOrgId(orgId));
     }
 
     public ExpenseSummaryDTO getSummary(
@@ -143,34 +138,23 @@ public class ExpenseService {
         return DEFAULT_CATEGORIES;
     }
 
-    private Query buildExpenseQuery(String orgId, String category, LocalDate dateFrom, LocalDate dateTo) {
-        List<Criteria> criteria = new ArrayList<>();
-        criteria.add(Criteria.where("orgId").is(orgId));
-        criteria.add(Criteria.where("type").is(TransactionType.EXPENSE));
-        criteria.add(Criteria.where("deletedAt").is(null));
-
-        if (category != null && !category.isBlank()) {
-            criteria.add(Criteria.where("category").regex("^" + java.util.regex.Pattern.quote(category.trim()) + "$", "i"));
-        }
-
-        if (dateFrom != null || dateTo != null) {
-            Criteria dateCriteria = Criteria.where("transactionDate");
-            if (dateFrom != null) {
-                dateCriteria = dateCriteria.gte(dateFrom);
-            }
-            if (dateTo != null) {
-                dateCriteria = dateCriteria.lte(dateTo);
-            }
-            criteria.add(dateCriteria);
-        }
-
-        return new Query(new Criteria().andOperator(criteria.toArray(new Criteria[0])));
-    }
-
     private List<Transaction> loadExpenses(String orgId, String category, LocalDate dateFrom, LocalDate dateTo) {
-        Query query = buildExpenseQuery(orgId, category, dateFrom, dateTo);
-        query.with(Sort.by(Sort.Direction.DESC, "transactionDate").and(Sort.by(Sort.Direction.DESC, "createdAt")));
-        return mongoTemplate.find(query, Transaction.class);
+        List<Transaction> expenses = (dateFrom != null && dateTo != null)
+                ? transactionStore.findByOrgIdAndTypeAndTransactionDateBetween(orgId, TransactionType.EXPENSE, dateFrom, dateTo)
+                : transactionStore.findByOrgIdAndType(orgId, TransactionType.EXPENSE);
+
+        String normalizedCategory = category != null && !category.isBlank() ? category.trim() : null;
+
+        return expenses.stream()
+                .filter(expense -> expense.getDeletedAt() == null)
+                .filter(expense -> normalizedCategory == null
+                        || (expense.getCategory() != null
+                        && expense.getCategory().trim().equalsIgnoreCase(normalizedCategory)))
+                .sorted(Comparator
+                        .comparing(Transaction::getTransactionDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(Transaction::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .reversed())
+                .toList();
     }
 
     private List<ExpenseSummaryDTO.CategorySummaryDTO> buildCategorySummary(List<Transaction> expenses, BigDecimal totalExpenses) {
@@ -326,7 +310,7 @@ public class ExpenseService {
     }
 
     private Transaction getExpenseTransaction(String id, String orgId) {
-        Transaction transaction = transactionRepository.findByIdAndOrgIdAndDeletedAtIsNull(id, requireOrgId(orgId))
+        Transaction transaction = transactionStore.findByIdAndOrgId(id, requireOrgId(orgId))
                 .orElseThrow(() -> new NotFoundException("Expense", id));
         if (transaction.getType() != TransactionType.EXPENSE) {
             throw new NotFoundException("Expense", id);
