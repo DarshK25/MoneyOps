@@ -37,6 +37,6 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         // Redirect to frontend with token
         String frontendUrl = System.getenv().getOrDefault("FRONTEND_URL", "http://localhost:3000");
-        getRedirectStrategy().sendRedirect(request, response, frontendUrl + "/oauth2/redirect?token=" + token);
+        getRedirectStrategy().sendRedirect(request, response, frontendUrl + "/auth/oauth2/callback?token=" + token);
     }
 }

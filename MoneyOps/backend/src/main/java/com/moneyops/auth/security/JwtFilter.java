@@ -3,6 +3,7 @@ package com.moneyops.auth.security;
 
 import com.moneyops.jpa.entity.UserEntity;
 import com.moneyops.jpa.repository.UserJpaRepository;
+import com.moneyops.shared.constants.AppConstants;
 import com.moneyops.shared.utils.OrgContext;
 import com.moneyops.shared.utils.RequestContext;
 import jakarta.servlet.FilterChain;
@@ -17,6 +18,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -64,6 +66,15 @@ public class JwtFilter extends OncePerRequestFilter {
             try {
                 Optional<UserEntity> userOpt = userJpaRepository.findById(userId);
 
+                // Reject requests whose X-User-Id / X-Org-Id headers contradict the
+                // authenticated identity — headers are client-supplied and spoofable.
+                if (!validateHeadersAgainstToken(request, token, userId, userOpt)) {
+                    log.warn("Rejected request: identity headers contradict authenticated JWT (user={})", userId);
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                            "Identity headers do not match the authenticated user");
+                    return;
+                }
+
                 userOpt.ifPresentOrElse(user -> {
                     if (user.getDeletedAt() != null) {
                         log.warn("Authenticated user {} is soft-deleted", user.getId());
@@ -84,49 +95,44 @@ public class JwtFilter extends OncePerRequestFilter {
                 RequestContext.clear();
             }
         } else {
-            // Fallback: If no valid internal token, check for a Clerk ID in headers for development/onboarding flow
-            String userIdHeader = request.getHeader("X-User-Id");
-            String orgIdHeader = request.getHeader("X-Org-Id");
-
-            if (userIdHeader != null) {
-                try {
-                    // Populate request metadata for audit logging
-                    RequestContext.setIpAddress(RequestContext.resolveIp(request));
-                    RequestContext.setUserAgent(request.getHeader("User-Agent"));
-                    final String idStr = userIdHeader;
-                    var userOpt = userRepository.findByClerkIdAndDeletedAtIsNull(idStr);
-                    
-                    if (userOpt.isEmpty()) {
-                        userOpt = userRepository.findById(idStr);
-                    }
-
-                    userOpt.ifPresentOrElse(user -> {
-                        if (user.getDeletedAt() != null) return;
-
-                        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                                user.getEmail(), null, java.util.Collections.emptyList());
-                        SecurityContextHolder.getContext().setAuthentication(auth);
-                        
-                        OrgContext.setUserId(user.getId());
-                        if (user.getOrgId() != null) {
-                            OrgContext.setOrgId(user.getOrgId());
-                        } else if (orgIdHeader != null && !orgIdHeader.startsWith("placeholder")) {
-                            OrgContext.setOrgId(orgIdHeader);
-                        }
-                    }, () -> {
-                        // Minimal context for new users
-                        OrgContext.setUserId(idStr);
-                        if (orgIdHeader != null) OrgContext.setOrgId(orgIdHeader);
-                    });
-                    filterChain.doFilter(request, response);
-                } finally {
-                    OrgContext.clear();
-                    RequestContext.clear();
-                }
-            } else {
-                filterChain.doFilter(request, response);
-            }
+            // No valid JWT — never authenticate from client-supplied headers.
+            // (Removed the legacy dev fallback that authenticated anyone who sent
+            // an X-User-Id header.) Unauthenticated requests to protected routes
+            // are rejected by Spring Security via AuthEntryPoint.
+            filterChain.doFilter(request, response);
         }
+    }
+
+    /**
+     * Validates client-supplied X-User-Id / X-Org-Id headers against the
+     * authenticated JWT identity. The DB user record is the authoritative
+     * source for the org; the token's orgId claim is the fallback when the
+     * user record has no org yet (fresh signup, mid-onboarding).
+     *
+     * A missing header is fine. A contradicting header is a spoofing attempt.
+     * An org header on a user with no org yet is ignored, not trusted.
+     */
+    private boolean validateHeadersAgainstToken(HttpServletRequest request, String token,
+                                                String tokenUserId, Optional<UserEntity> userOpt) {
+        String userIdHeader = request.getHeader(AppConstants.HEADER_USER_ID);
+        if (StringUtils.hasText(userIdHeader) && !userIdHeader.equals(tokenUserId)) {
+            return false;
+        }
+
+        String orgIdHeader = request.getHeader(AppConstants.HEADER_ORG_ID);
+        if (!StringUtils.hasText(orgIdHeader)) {
+            return true;
+        }
+
+        String authoritativeOrgId = userOpt.map(UserEntity::getOrgId).orElse(null);
+        if (authoritativeOrgId == null || authoritativeOrgId.isBlank()) {
+            authoritativeOrgId = jwtProvider.getOrgIdFromToken(token);
+        }
+        if (authoritativeOrgId == null || authoritativeOrgId.isBlank()) {
+            // Identity has no org yet — ignore the header rather than trust it
+            return true;
+        }
+        return orgIdHeader.equals(authoritativeOrgId);
     }
 
     private String getJwtFromRequest(HttpServletRequest request) {

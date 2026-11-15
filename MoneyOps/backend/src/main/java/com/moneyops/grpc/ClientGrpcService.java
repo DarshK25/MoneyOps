@@ -2,6 +2,7 @@ package com.moneyops.grpc;
 
 import com.moneyops.clients.service.ClientService;
 import com.moneyops.clients.dto.ClientDto;
+import com.moneyops.shared.utils.OrgContext;
 import io.grpc.stub.StreamObserver;
 import net.devh.boot.grpc.server.service.GrpcService;
 import java.util.List;
@@ -50,6 +51,11 @@ public class ClientGrpcService extends ClientServiceGrpc.ClientServiceImplBase {
         }
     }
 
+    private String actor() {
+        String userId = OrgContext.getUserId();
+        return (userId != null && !userId.isBlank()) ? userId : "grpc";
+    }
+
     @Override
     public void createClient(CreateClientRequest request,
                              StreamObserver<CreateClientResponse> responseObserver) {
@@ -60,7 +66,7 @@ public class ClientGrpcService extends ClientServiceGrpc.ClientServiceImplBase {
             dto.setPhoneNumber(request.getPhone());
             dto.setGstin(request.getGstNumber());
 
-            ClientDto created = clientService.createClient(dto, request.getOrgId(), "grpc");
+            ClientDto created = clientService.createClient(dto, request.getOrgId(), actor());
 
             Client protoClient = Client.newBuilder()
                     .setId(created.getId())

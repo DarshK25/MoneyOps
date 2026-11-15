@@ -12,7 +12,11 @@ import com.moneyops.shared.exceptions.UnauthorizedException;
 import com.moneyops.shared.exceptions.ValidationException;
 import com.moneyops.shared.exceptions.ForbiddenException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Service
 public class AuthService {

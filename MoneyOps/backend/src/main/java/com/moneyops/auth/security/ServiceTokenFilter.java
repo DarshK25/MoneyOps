@@ -51,8 +51,6 @@ public class ServiceTokenFilter extends OncePerRequestFilter {
 
         String serviceToken = request.getHeader("X-Service-Token");
 
-        // Populate OrgContext from headers for ALL requests (not just authenticated ones)
-        // so endpoints can access X-Org-Id and X-User-Id regardless of auth mechanism.
         try {
             String orgIdHeader = request.getHeader("X-Org-Id");
             String userIdHeader = request.getHeader("X-User-Id");
@@ -87,14 +85,10 @@ public class ServiceTokenFilter extends OncePerRequestFilter {
                     OrgContext.setOrgId(orgIdHeader);
                 }
             } else {
-                // No valid service token — still populate OrgContext from headers
-                // to support OAuth2-authenticated frontend requests
-                if (StringUtils.hasText(userIdHeader)) {
-                    OrgContext.setUserId(userIdHeader);
-                }
-                if (StringUtils.hasText(orgIdHeader)) {
-                    OrgContext.setOrgId(orgIdHeader);
-                }
+                // No valid service token — never populate OrgContext from
+                // client-supplied headers. JWT-authenticated requests get their
+                // OrgContext from JwtFilter (DB-authoritative), and requests
+                // with no valid credentials never reach controllers.
             }
 
             filterChain.doFilter(request, response);

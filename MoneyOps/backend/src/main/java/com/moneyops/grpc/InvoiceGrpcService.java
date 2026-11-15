@@ -3,6 +3,7 @@ package com.moneyops.grpc;
 import com.moneyops.invoices.service.InvoiceService;
 import com.moneyops.invoices.dto.InvoiceDto;
 import com.moneyops.invoices.dto.InvoiceItemDto;
+import com.moneyops.shared.utils.OrgContext;
 import com.moneyops.transactions.dto.TransactionDto;
 import io.grpc.stub.StreamObserver;
 import net.devh.boot.grpc.server.service.GrpcService;
@@ -90,7 +91,7 @@ public class InvoiceGrpcService extends InvoiceServiceGrpc.InvoiceServiceImplBas
                         .collect(Collectors.toList()));
             }
 
-            InvoiceDto created = invoiceService.createInvoice(dto, request.getOrgId(), "grpc");
+            InvoiceDto created = invoiceService.createInvoice(dto, request.getOrgId(), actor());
             responseObserver.onNext(CreateInvoiceResponse.newBuilder()
                     .setSuccess(true)
                     .setInvoice(toProtoInvoice(created))
@@ -117,7 +118,7 @@ public class InvoiceGrpcService extends InvoiceServiceGrpc.InvoiceServiceImplBas
             paymentDto.setTransactionDate(LocalDate.parse(request.getPaymentDate()));
 
             TransactionDto recorded = invoiceService.recordPayment(
-                    request.getInvoiceId(), paymentDto, request.getOrgId(), "grpc");
+                    request.getInvoiceId(), paymentDto, request.getOrgId(), actor());
 
             InvoiceDto invoice = invoiceService.getInvoiceById(request.getInvoiceId(), request.getOrgId());
             responseObserver.onNext(MarkPaidResponse.newBuilder()
@@ -134,6 +135,11 @@ public class InvoiceGrpcService extends InvoiceServiceGrpc.InvoiceServiceImplBas
                     .build());
             responseObserver.onCompleted();
         }
+    }
+
+    private String actor() {
+        String userId = OrgContext.getUserId();
+        return (userId != null && !userId.isBlank()) ? userId : "grpc";
     }
 
     private Invoice toProtoInvoice(InvoiceDto dto) {
