@@ -482,7 +482,9 @@ export default function TransactionsPage() {
                 <div className="mo-stat-card">
                     <p className="text-sm text-[#A0A0A0] mb-1">Gross Revenue</p>
                     <div className="text-2xl font-bold text-[#4CBB17]">₹{stats.grossRevenue.toLocaleString("en-IN")}</div>
-                    <p className="text-xs text-[#A0A0A0] mt-1">From invoices raised this month</p>
+                    <p className="text-xs text-[#A0A0A0] mt-1">
+                        {selectedMonth === ALL_MONTHS_VALUE ? "All time" : "For selected period"}
+                    </p>
                 </div>
                 <div className="mo-stat-card">
                     <p className="text-sm text-[#A0A0A0] mb-1">Net Margin</p>

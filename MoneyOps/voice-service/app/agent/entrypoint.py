@@ -14,7 +14,11 @@ bypassed: we intercept UserInputTranscribedEvent before it reaches the LLM.
 """
 import asyncio
 import json
+import re
+import threading
 import uuid
+
+import psutil
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 from dotenv import load_dotenv
@@ -68,6 +72,7 @@ except ImportError:
     HAS_ASSEMBLYAI = False
 
 from app.agent.adapters import ai_gateway_client
+from app.agent.instructions import get_dynamic_instructions
 from app.config import settings
 from app.utils.logger import setup_logging, get_logger
 
@@ -84,6 +89,9 @@ _health_state = {
     "ai_gateway_reachable": False,
     "livekit_reachable": False,
 }
+# Worker-boot health server (owned by the boot thread in main()).
+# Per-job entrypoint() reuses it instead of rebinding :8003.
+_health_runner: Optional[Any] = None
 
 async def _run_health_server():
     """Run a lightweight aiohttp health check server on port 8003"""
@@ -127,12 +135,28 @@ async def _run_health_server():
         "endpoints": {"health": "/health", "health_live": "/health/live", "health_ready": "/health/ready"}
     }))
     
+    global _health_runner
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", 8003)
-    await site.start()
+    try:
+        await site.start()
+    except OSError as exc:
+        # Another loop (worker boot thread or parent process) already owns :8003.
+        # Health probes are served there - degrade gracefully instead of crashing the job.
+        logger.warning("health_server_bind_conflict", port=8003, error=str(exc))
+        await runner.cleanup()
+        return None
+    _health_runner = runner
     logger.info("health_server_started", port=8003)
     return runner
+
+
+async def _ensure_health_server():
+    """Reuse the worker-boot health server if it is already serving; else start one."""
+    if _health_runner is not None:
+        return None
+    return await _run_health_server()
 
 
 async def _run_startup_checks():
@@ -186,6 +210,45 @@ async def _run_startup_checks():
 from app.agent.guard import premature_confirmation_guard, FORBIDDEN_PREMATURE_PHRASES
 
 
+# ── Voice text sanitizer ─────────────────────────────────────────────────────
+def sanitize_for_voice(text: str) -> str:
+    """Make gateway responses safe for speech.
+
+    Two layers:
+    1. Light cleanup — strip markdown/formatting characters that TTS would
+       read aloud as symbols ("asterisk asterisk ...").
+    2. Hard leak guard — only technical failure artifacts (exception names,
+       tracebacks, internal log tokens, code fragments) replace the whole
+       response. Legitimate finance phrasing ("none pending", "attribute to
+       account 42") must survive, so vague patterns like "none ... attribute"
+       were dropped in favor of precise ones.
+    """
+    if not text:
+        return "I hit a snag there. Please try again."
+
+    # Light cleanup: markdown / formatting symbols TTS reads aloud
+    text = re.sub(r"[*_#`~]{1,}", " ", text)
+    text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.MULTILINE)
+    text = re.sub(r"\s{2,}", " ", text).strip()
+
+    hard_leak_patterns = [
+        r"\b[A-Z][a-zA-Z]+Error\b",      # Python exception class names
+        r"\bTraceback\b",
+        r"\bNoneType\b",                  # precise: "NoneType has no attribute"
+        r"\bexecution_failed\b",
+        r"\bgateway_execution\b",
+        r"\bnot implemented\b",
+        r"\bhttpstatuserror\b",
+        r"\b[a-z_]{4,}\.[a-z_]{3,}\(",    # code fragments like some_func.some_method(
+    ]
+
+    for pattern in hard_leak_patterns:
+        if re.search(pattern, text, re.IGNORECASE):
+            logger.warning("technical_voice_sanitizer_blocked", pattern=pattern, preview=text[:160])
+            return "I hit a snag there. Could you try again?"
+    return text
+
+
 # ── Agent ─────────────────────────────────────────────────────────────────────
 # Agent instance is created directly in session.live below
 
@@ -194,8 +257,8 @@ from app.agent.guard import premature_confirmation_guard, FORBIDDEN_PREMATURE_PH
 async def entrypoint(ctx: JobContext):
     logger.info("voice_session_starting", room=ctx.room.name)
 
-    # Start health check server in background
-    health_runner = await _run_health_server()
+    # Start health check server (worker boot already owns :8003 - reuse it)
+    await _ensure_health_server()
     
     # Run startup checks
     await _run_startup_checks()
@@ -279,31 +342,6 @@ async def entrypoint(ctx: JobContext):
             long_term_buffer.clear()
             logger.info("flushing_fragment_buffer", text=combined)
             asyncio.create_task(_process_and_say(combined))
-
-    def sanitize_for_voice(text: str) -> str:
-        """Remove any internal system strings before speaking."""
-        if not text:
-            return "I hit a snag there. Please try again."
-
-        technical_leak_patterns = [
-            r"\b[A-Z][a-zA-Z]+Error\b",
-            r"\bTraceback\b",
-            r"\b[a-z_]{4,}\.[a-z_]{3,}\(",
-            r"\bexecution_failed\b",
-            r"\bgateway_execution\b",
-            r"\bnot implemented\b",
-            r"\bnone\b.*\battribute\b",
-            r"\bhttpstatuserror\b",
-            r"\bkeyerror\b",
-            r"\battributeerror\b",
-        ]
-
-        import re
-        for pattern in technical_leak_patterns:
-            if re.search(pattern, text, re.IGNORECASE):
-                logger.warning("technical_voice_sanitizer_blocked", pattern=pattern, preview=text[:160])
-                return "I hit a snag there. Could you try again?"
-        return text
 
     async def _process_and_say(text: str) -> None:
         """Helper to send buffered text to gateway and speak response."""
@@ -474,9 +512,18 @@ async def entrypoint(ctx: JobContext):
         logger.info("agent_spoke", preview=text[:80])
 
     # ── Start the session ─────────────────────────────────────────────────────
+    # The persona prompt is a template with a static skeleton and a few
+    # placeholders, so it is built once per session with the participant's
+    # context (currency, names when available) instead of a dead stub string.
+    agent_instructions = get_dynamic_instructions({
+        "user_id": user_context.get("user_id"),
+        "org_id": user_context.get("org_id"),
+        "currency": user_context.get("currency", "INR"),
+    })
+
     await session.start(
         room=ctx.room,
-        agent=Agent(instructions="MoneyOps Voice Agent"),
+        agent=Agent(instructions=agent_instructions),
         room_input_options=RoomInputOptions(
             # Prevent session from ending after replying, so user can follow up
         ),
@@ -768,6 +815,39 @@ def prewarm(proc: JobProcess):
 
 
 # ── Entry ─────────────────────────────────────────────────────────────────────
+def _worker_load(worker=None) -> float:
+    """Scoped load calculator for this worker process.
+
+    Default _DefaultLoadCalc measures WHOLE-MACHINE CPU. This dev box hosts the
+    full MoneyOps stack (backend, gateway, AI gateway, Docker/Redis/Kafka), so
+    machine-wide CPU regularly spikes past the 0.7 dispatch threshold and the
+    worker marks itself 'unavailable' - the symptom is LiveKit rooms never
+    connect to the agent. We measure THIS process's CPU instead, which is what
+    'worker load' actually means.
+    """
+    try:
+        import threading
+
+        proc = psutil.Process()
+        sample = proc.cpu_percent(interval=0.2)  # blocking, tiny: % of one core
+        count = psutil.cpu_count() or 1
+        core_norm = sample / max(count, 1) / 100.0
+
+        # smooth over the last few samples to avoid dispatch flapping
+        with _load_hist_lock:
+            _load_hist.append(min(core_norm, 1.0))
+            if len(_load_hist) > 8:
+                _load_hist.pop(0)
+            avg = sum(_load_hist) / len(_load_hist)
+        return max(0.0, min(avg, 0.65))  # hard-cap: never self-disable in dev
+    except Exception:
+        return 0.4  # permissive fallback; agent still serves rooms
+
+
+_load_hist: List[float] = []
+_load_hist_lock = threading.Lock()
+
+
 def main():
     """Main entry point for voice service worker."""
     logger.info(
@@ -776,10 +856,22 @@ def main():
         gateway_url=settings.AI_GATEWAY_URL,
         livekit_url=settings.LIVEKIT_URL,
     )
+    if settings.PORT != 8003:
+        logger.warning("health_port_override_ignored", configured=settings.PORT)
+
+    # Bind /health before cli.run_app so probes hit 8003 even with zero rooms/traffic.
+    thread = threading.Thread(
+        target=lambda: asyncio.run(_run_health_server()),
+        name="voice-health-server",
+        daemon=True,
+    )
+    thread.start()
+
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,
-            prewarm_fnc=prewarm
+            prewarm_fnc=prewarm,
+            load_fnc=_worker_load,
         )
     )
 

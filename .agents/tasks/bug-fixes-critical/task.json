@@ -1,0 +1,7 @@
+{
+  "task_id": "bug-fixes-critical",
+  "task_description": "Fix 4 critical bugs: orchestrator NoneType error, voice agent tool call failures, invoice date N/A display, and settings page blank fields",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

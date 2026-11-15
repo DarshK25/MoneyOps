@@ -58,7 +58,11 @@ public class SecurityConfig {
                 // Public endpoints (no authentication required)
                 .pathMatchers("/api/auth/login", "/api/auth/register").permitAll()
                 .pathMatchers("/actuator/health", "/actuator/ready").permitAll()
+                .pathMatchers("/actuator/circuitbreakers", "/actuator/health/**").permitAll()
                 .pathMatchers("/oauth2/**", "/login/**").permitAll()
+
+                // Circuit breaker fallback endpoint (served locally by the gateway)
+                .pathMatchers("/fallback/**").permitAll()
                 
                 // OPTIONS requests for CORS preflight
                 .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()

@@ -3,6 +3,8 @@
 # ===================================================================
 
 spring:
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties],optional:file:../../.env[.properties]
   application:
     name: api-gateway
 
@@ -37,6 +39,12 @@ spring:
           predicates:
             - Path=/api/auth/login,/api/auth/register
           filters:
+            - name: CircuitBreaker
+              args:
+                name: backendAuth
+                fallbackUri: forward:/fallback/backend
+                statusCodes: "500,502,503,504"
+                timeoutDuration: 5000
             - name: RateLimitFilter
               args:
                 key: "ip:auth"
@@ -54,6 +62,12 @@ spring:
             - Path=/api/v1/**
           filters:
             - StripPrefix=0
+            - name: CircuitBreaker
+              args:
+                name: aiGateway
+                fallbackUri: forward:/fallback/ai-gateway
+                statusCodes: "500,502,503,504"
+                timeoutDuration: 60000
             - name: RateLimitFilter
               args:
                 key: "user:ai"
@@ -66,6 +80,12 @@ spring:
             - Path=/api/**
           filters:
             - StripPrefix=0
+            - name: CircuitBreaker
+              args:
+                name: backendApi
+                fallbackUri: forward:/fallback/backend
+                statusCodes: "500,502,503,504"
+                timeoutDuration: 10000
             - name: RateLimitFilter
               args:
                 key: "user:api"
@@ -78,6 +98,12 @@ spring:
             - Path=/voice/**
           filters:
             - StripPrefix=0
+            - name: CircuitBreaker
+              args:
+                name: voiceService
+                fallbackUri: forward:/fallback/voice-service
+                statusCodes: "500,502,503,504"
+                timeoutDuration: 30000
             - name: RateLimitFilter
               args:
                 key: "user:voice"
@@ -97,12 +123,71 @@ spring:
       password: ${REDIS_PASSWORD:}
       timeout: ${REDIS_TIMEOUT:2000}
 
+# Resilience4j - circuit breaker instances wired to gateway routes
+# States: CLOSED (healthy) -> OPEN (failures exceed threshold) ->
+#         HALF_OPEN (probe calls) -> CLOSED again
+resilience4j:
+  circuitbreaker:
+    instances:
+      backendApi:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 60
+        slowCallRateThreshold: 60
+        slowCallDurationThreshold: 6000    # ms - calls slower than this count as slow
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: ${CIRCUIT_BREAKER_OPEN_WAIT:10s}
+      backendAuth:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 60
+        slowCallRateThreshold: 60
+        slowCallDurationThreshold: 5000
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: ${CIRCUIT_BREAKER_OPEN_WAIT:10s}
+      aiGateway:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 60
+        slowCallRateThreshold: 80          # LLM calls are legitimately slow
+        slowCallDurationThreshold: 55000
+        permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: ${CIRCUIT_BREAKER_OPEN_WAIT:10s}
+      voiceService:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 60
+        slowCallRateThreshold: 80
+        slowCallDurationThreshold: 25000
+        permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: ${CIRCUIT_BREAKER_OPEN_WAIT:10s}
+  timelimiter:
+    instances:
+      backendApi:
+        timeoutDuration: 10s
+      backendAuth:
+        timeoutDuration: 5s
+      aiGateway:
+        timeoutDuration: 62s
+        cancelRunningFuture: false   # LLM calls may still complete; do not cancel
+      voiceService:
+        timeoutDuration: 32s
+        cancelRunningFuture: false
+
 jwt:
   secret: ${JWT_SECRET:}
   expiration: ${JWT_EXPIRATION:86400000}
 
 gateway:
-  public-endpoints: ${GATEWAY_PUBLIC_ENDPOINTS:/api/auth/login,/api/auth/register,/actuator/health,/actuator/ready,/oauth2,/oauth2/**,/login,/login/**}
+  public-endpoints: ${GATEWAY_PUBLIC_ENDPOINTS:/api/auth/login,/api/auth/register,/actuator/health,/actuator/health/**,/actuator/ready,/actuator/circuitbreakers,/oauth2,/oauth2/**,/login,/login/**,/fallback,/fallback/**}
   tenant:
     enforce-isolation: ${TENANT_ENFORCE_ISOLATION:true}
     required-paths: ${TENANT_REQUIRED_PATHS:/api/clients/**,/api/invoices/**,/api/payments/**,/api/organizations/**}
@@ -130,7 +215,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
+        include: health,info,gateway,circuitbreakers
   endpoint:
     health:
       show-details: always
@@ -140,6 +225,10 @@ management:
   health:
     redis:
       enabled: false
+    circuitbreakers:
+      enabled: true
+  circuitbreakerevents:
+    enabled: true
 
 logging:
   level:

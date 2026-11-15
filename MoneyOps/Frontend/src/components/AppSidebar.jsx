@@ -105,11 +105,6 @@ export function AppSidebar(props) {
       icon: <FileText className="h-4 w-4" />,
     },
     {
-      href: "/invoices/recurring",
-      title: "Recurring",
-      icon: <Repeat className="h-4 w-4" />,
-    },
-    {
       href: "/clients",
       title: "Clients",
       icon: <Users className="h-4 w-4" />,

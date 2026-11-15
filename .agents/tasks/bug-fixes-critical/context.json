@@ -1,0 +1,26 @@
+{
+  "project_type": "Multi-service platform: Spring Boot backend (Java 17), FastAPI ai-gateway (Python), React+Vite frontend",
+  "language": "Java, Python, JavaScript/React",
+  "build_system": "Maven for Java backend, pip for Python ai-gateway, npm for frontend",
+  "test_framework": "JUnit for backend, pytest for ai-gateway (if tests exist), manual integration testing",
+  "build_command": "Backend: cd MoneyOps/backend && ./mvnw clean compile; AI-gateway: cd MoneyOps/ai-gateway && pip install -r requirements.txt; Frontend: cd MoneyOps/Frontend && npm run build",
+  "test_command": "Backend: ./mvnw test; AI-gateway: pytest tests/ (manual if no tests); Frontend: manual browser testing",
+  "verification_instructions": "Backend changes require restart: cd backend && ./mvnw spring-boot:run. AI-gateway with uvicorn --reload hot-reloads. Frontend dev mode auto-refreshes. Integration test: (1) chat 'what's my revenue' - no NoneType error, (2) voice invoice creation - succeeds with logging, (3) invoices page - dates not N/A, (4) settings page - fields populated",
+  "snapshot_or_generated_files": "None checked into git; target/ and __pycache__/ are gitignored",
+  "environment_constraints": "Backend runs on port 8000, ai-gateway on 8005, frontend dev on 5173. Backend restart required for Java changes. Python changes hot-reload with uvicorn --reload.",
+  "contribution_requirements": "Test each fix independently before moving to next. Group backend changes to minimize restarts. Verify via browser DevTools and service logs.",
+  "key_patterns": "Backend uses Spring Boot conventions, JPA entities with @PrePersist hooks, DTOs with @JsonFormat. AI-gateway uses FastAPI, singleton pattern for backend adapter, BaseExecutor pattern for agents. Frontend uses React hooks, fetch API with X-User-Id/X-Org-Id headers.",
+  "relevant_files": [
+    "c:\\MoneyOps\\MoneyOps\\ai-gateway\\app\\agents\\base_executor.py",
+    "c:\\MoneyOps\\MoneyOps\\ai-gateway\\app\\agents\\master_orchestrator.py",
+    "c:\\MoneyOps\\MoneyOps\\ai-gateway\\app\\adapters\\backend_adapter.py",
+    "c:\\MoneyOps\\MoneyOps\\ai-gateway\\app\\api\\v1\\voice.py",
+    "c:\\MoneyOps\\MoneyOps\\backend\\src\\main\\java\\com\\moneyops\\invoices\\entity\\Invoice.java",
+    "c:\\MoneyOps\\MoneyOps\\backend\\src\\main\\java\\com\\moneyops\\invoices\\dto\\InvoiceDto.java",
+    "c:\\MoneyOps\\MoneyOps\\backend\\src\\main\\java\\com\\moneyops\\settings\\service\\SettingsService.java",
+    "c:\\MoneyOps\\MoneyOps\\backend\\src\\main\\java\\com\\moneyops\\settings\\controller\\SettingsController.java",
+    "c:\\MoneyOps\\MoneyOps\\Frontend\\src\\hooks\\useSettings.jsx",
+    "c:\\MoneyOps\\MoneyOps\\Frontend\\src\\pages\\SettingsPage.jsx"
+  ],
+  "directory_structure": "MoneyOps/backend (Spring Boot Java), MoneyOps/ai-gateway (FastAPI Python), MoneyOps/Frontend (React+Vite), .agents/tasks (workflow artifacts)"
+}
