@@ -5,7 +5,7 @@ import com.moneyops.clients.entity.Client;
 import com.moneyops.clients.mapper.ClientMapper;
 import com.moneyops.clients.validator.ClientValidator;
 import com.moneyops.audit.service.AuditLogService;
-import com.moneyops.events.producer.IEventPublisher;
+import com.moneyops.events.outbox.OutboxService;
 import com.moneyops.jpa.persistence.ClientDocumentStore;
 import com.moneyops.security.team.TeamActionAuthorizationService;
 import com.moneyops.shared.exceptions.BusinessRuleException;
@@ -20,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.apache.commons.text.similarity.JaroWinklerSimilarity;
 
@@ -44,10 +46,8 @@ public class ClientService {
     @Autowired
     private AuditLogService auditLogService;
 
-    @Autowired(required = false)
-    private IEventPublisher eventPublisher;
-
-    private static final String TOPIC_CLIENT_EVENTS = "moneyops.client.events";
+    @Autowired
+    private OutboxService outboxService;
 
     public List<ClientDto> getAllClients(String orgId) {
         if (orgId == null || orgId.isBlank()) {
@@ -214,37 +214,48 @@ public class ClientService {
     }
 
     private void publishClientEvent(Client client, String eventType, String description) {
-        if (eventPublisher == null) return;
         try {
-            String payload = String.format(
-                "{\"eventType\":\"%s\",\"clientId\":\"%s\",\"orgId\":\"%s\",\"name\":\"%s\",\"email\":\"%s\",\"description\":\"%s\",\"timestamp\":%d}",
-                eventType, client.getId(), client.getOrgId(), 
-                client.getName() != null ? client.getName().replace("\"", "\\\"") : "",
-                client.getEmail() != null ? client.getEmail().replace("\"", "\\\"") : "",
-                description, System.currentTimeMillis()
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("eventType", eventType);
+            payload.put("clientId", client.getId());
+            payload.put("orgId", client.getOrgId());
+            payload.put("name", client.getName() != null ? client.getName() : "");
+            payload.put("email", client.getEmail() != null ? client.getEmail() : "");
+            payload.put("description", description);
+            payload.put("timestamp", System.currentTimeMillis());
+
+            outboxService.writeEvent(
+                "CLIENT",
+                client.getId(),
+                eventType,
+                payload,
+                client.getOrgId()
             );
-            com.moneyops.events.dto.DomainEvent event = new com.moneyops.events.dto.DomainEvent(
-                TOPIC_CLIENT_EVENTS, client.getId(), payload
-            );
-            eventPublisher.publish(event);
         } catch (Exception e) {
-            log.warn("Failed to publish client event", e);
+            log.error("Failed to write client event to outbox: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to write client event to outbox", e);
         }
     }
 
     private void publishClientEvent(String clientId, String orgId, String eventType, String description, Client client) {
-        if (eventPublisher == null) return;
         try {
-            String payload = String.format(
-                "{\"eventType\":\"%s\",\"clientId\":\"%s\",\"orgId\":\"%s\",\"description\":\"%s\",\"timestamp\":%d}",
-                eventType, clientId, orgId, description, System.currentTimeMillis()
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("eventType", eventType);
+            payload.put("clientId", clientId);
+            payload.put("orgId", orgId);
+            payload.put("description", description);
+            payload.put("timestamp", System.currentTimeMillis());
+
+            outboxService.writeEvent(
+                "CLIENT",
+                clientId,
+                eventType,
+                payload,
+                orgId
             );
-            com.moneyops.events.dto.DomainEvent event = new com.moneyops.events.dto.DomainEvent(
-                TOPIC_CLIENT_EVENTS, clientId, payload
-            );
-            eventPublisher.publish(event);
         } catch (Exception e) {
-            log.warn("Failed to publish client event", e);
+            log.error("Failed to write client event to outbox: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to write client event to outbox", e);
         }
     }
 }
