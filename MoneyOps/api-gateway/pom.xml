@@ -95,6 +95,13 @@
             <artifactId>micrometer-core</artifactId>
         </dependency>
 
+        <!-- Micrometer Prometheus: /actuator/prometheus for metrics -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- Test Dependencies -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

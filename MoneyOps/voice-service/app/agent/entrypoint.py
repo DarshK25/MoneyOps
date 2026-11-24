@@ -96,6 +96,26 @@ _health_runner: Optional[Any] = None
 async def _run_health_server():
     """Run a lightweight aiohttp health check server on port 8003"""
     from aiohttp import web
+    from prometheus_client import (
+        CONTENT_TYPE_LATEST,
+        REGISTRY,
+        Counter,
+        Histogram,
+        Gauge,
+        generate_latest,
+    )
+    
+    # Prometheus metrics
+    voice_requests_total = Counter(
+        "voice_requests_total",
+        "Total voice requests",
+        ["status"],
+    )
+    voice_latency_seconds = Histogram(
+        "voice_latency_seconds",
+        "Voice processing latency",
+        ["operation"],
+    )
     
     async def health(request):
         all_healthy = all([
@@ -125,14 +145,24 @@ async def _run_health_server():
     async def live(request):
         return web.json_response({"status": "alive"})
     
+    async def metrics(request):
+        """Prometheus metrics endpoint"""
+        return web.Response(body=generate_latest(REGISTRY), content_type=CONTENT_TYPE_LATEST)
+    
     app = web.Application()
     app.router.add_get("/health", health)
     app.router.add_get("/health/ready", ready)
     app.router.add_get("/health/live", live)
+    app.router.add_get("/metrics", metrics)
     app.router.add_get("/", lambda r: web.json_response({
         "name": "MoneyOps Voice Service",
         "version": settings.VERSION,
-        "endpoints": {"health": "/health", "health_live": "/health/live", "health_ready": "/health/ready"}
+        "endpoints": {
+            "health": "/health",
+            "health_live": "/health/live",
+            "health_ready": "/health/ready",
+            "metrics": "/metrics"
+        }
     }))
     
     global _health_runner

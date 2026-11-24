@@ -271,6 +271,14 @@ try:
 except ImportError as e:
     logger.warning("rag_router_unavailable", error=str(e))
 
+# Prometheus Metrics
+try:
+    from app.api.v1 import metrics as metrics_router
+    app.include_router(metrics_router.router, tags=["Metrics"])
+    logger.info("metrics_router_included")
+except ImportError as e:
+    logger.warning("metrics_router_unavailable", error=str(e))
+
 
 # ============================================================================
 # Root endpoint

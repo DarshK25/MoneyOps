@@ -1,0 +1,201 @@
+groups:
+  # P0 Alerts - Critical incidents requiring immediate attention
+  - name: p0_alerts
+    interval: 30s
+    rules:
+      # Service health checks
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: p0
+          category: availability
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "{{ $labels.job }} on {{ $labels.instance }} has been down for more than 1 minute."
+
+      # High error rate
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) by (service)
+            /
+            sum(rate(http_server_requests_seconds_count[5m])) by (service)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: p0
+          category: reliability
+        annotations:
+          summary: "High error rate on {{ $labels.service }}"
+          description: "{{ $labels.service }} has error rate > 5% for 5 minutes (current: {{ $value | humanizePercentage }})"
+
+      # Database connection pool exhausted
+      - alert: DatabaseConnectionPoolExhausted
+        expr: |
+          (
+            hikaricp_connections_active / hikaricp_connections_max
+          ) > 0.9
+        for: 2m
+        labels:
+          severity: p0
+          category: database
+        annotations:
+          summary: "Database connection pool near exhaustion"
+          description: "Connection pool usage > 90% for 2 minutes on {{ $labels.service }} (current: {{ $value | humanizePercentage }})"
+
+      # Outbox publishing lag
+      - alert: OutboxPublishingLag
+        expr: outbox_publishing_lag_seconds > 30
+        for: 5m
+        labels:
+          severity: p0
+          category: messaging
+        annotations:
+          summary: "Outbox publishing lag critical"
+          description: "Outbox events not publishing within 30s threshold (current lag: {{ $value }}s)"
+
+      # Kafka consumer lag
+      - alert: KafkaConsumerLag
+        expr: kafka_consumer_lag > 100
+        for: 5m
+        labels:
+          severity: p0
+          category: messaging
+        annotations:
+          summary: "Kafka consumer lag critical"
+          description: "Consumer group {{ $labels.group }} has lag > 100 messages on topic {{ $labels.topic }} (current: {{ $value }})"
+
+  # P1 Alerts - Important issues requiring attention within hours
+  - name: p1_alerts
+    interval: 1m
+    rules:
+      # High latency
+      - alert: HighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_server_requests_seconds_bucket[5m])) by (service, le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: p1
+          category: performance
+        annotations:
+          summary: "High latency on {{ $labels.service }}"
+          description: "P95 latency > 1s for 10 minutes on {{ $labels.service }} (current: {{ $value }}s)"
+
+      # Low cache hit rate
+      - alert: LowCacheHitRate
+        expr: |
+          (
+            sum(rate(redis_cache_hits_total[10m])) by (service)
+            /
+            (sum(rate(redis_cache_hits_total[10m])) by (service) + sum(rate(redis_cache_misses_total[10m])) by (service))
+          ) < 0.7
+        for: 10m
+        labels:
+          severity: p1
+          category: performance
+        annotations:
+          summary: "Low cache hit rate on {{ $labels.service }}"
+          description: "Cache hit rate < 70% for 10 minutes (current: {{ $value | humanizePercentage }})"
+
+      # High memory usage
+      - alert: HighMemoryUsage
+        expr: |
+          (
+            process_resident_memory_bytes / 1024 / 1024 / 1024
+          ) > 0.85 * (container_spec_memory_limit_bytes / 1024 / 1024 / 1024)
+        for: 5m
+        labels:
+          severity: p1
+          category: resource
+        annotations:
+          summary: "High memory usage on {{ $labels.service }}"
+          description: "Memory usage > 85% of limit for 5 minutes on {{ $labels.service }} (current: {{ $value | humanize }}GB)"
+
+      # High CPU usage
+      - alert: HighCPUUsage
+        expr: |
+          rate(process_cpu_seconds_total[5m]) > 0.8
+        for: 10m
+        labels:
+          severity: p1
+          category: resource
+        annotations:
+          summary: "High CPU usage on {{ $labels.service }}"
+          description: "CPU usage > 80% for 10 minutes on {{ $labels.service }}"
+
+      # Outbox unpublished events accumulating
+      - alert: OutboxUnpublishedEventsAccumulating
+        expr: outbox_unpublished_count > 50
+        for: 10m
+        labels:
+          severity: p1
+          category: messaging
+        annotations:
+          summary: "Outbox events accumulating"
+          description: "More than 50 unpublished events in outbox for 10 minutes (current: {{ $value }})"
+
+      # High LLM error rate
+      - alert: HighLLMErrorRate
+        expr: |
+          (
+            sum(rate(llm_invocation_errors_total[5m])) by (provider)
+            /
+            sum(rate(llm_invocation_total[5m])) by (provider)
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: p1
+          category: ai
+        annotations:
+          summary: "High LLM error rate for {{ $labels.provider }}"
+          description: "LLM provider {{ $labels.provider }} has error rate > 10% (current: {{ $value | humanizePercentage }})"
+
+  # P2 Alerts - Warning level, investigate when convenient
+  - name: p2_alerts
+    interval: 5m
+    rules:
+      # Disk space running low
+      - alert: DiskSpaceLow
+        expr: |
+          (
+            node_filesystem_avail_bytes{mountpoint="/"}
+            / node_filesystem_size_bytes{mountpoint="/"}
+          ) < 0.2
+        for: 15m
+        labels:
+          severity: p2
+          category: resource
+        annotations:
+          summary: "Disk space low on {{ $labels.instance }}"
+          description: "Less than 20% disk space available (current: {{ $value | humanizePercentage }})"
+
+      # Slow database queries
+      - alert: SlowDatabaseQueries
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(spring_data_repository_invocations_seconds_bucket[5m])) by (repository, le)
+          ) > 2
+        for: 15m
+        labels:
+          severity: p2
+          category: database
+        annotations:
+          summary: "Slow database queries on {{ $labels.repository }}"
+          description: "P95 query latency > 2s for repository {{ $labels.repository }}"
+
+      # RAG retrieval slow
+      - alert: SlowRAGRetrieval
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(rag_retrieval_latency_seconds_bucket[5m])) by (le)
+          ) > 3
+        for: 15m
+        labels:
+          severity: p2
+          category: ai
+        annotations:
+          summary: "Slow RAG retrieval performance"
+          description: "P95 RAG retrieval latency > 3s for 15 minutes (current: {{ $value }}s)"

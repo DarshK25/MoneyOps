@@ -215,13 +215,16 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway,circuitbreakers
+        include: health,info,gateway,circuitbreakers,prometheus,metrics
+      base-path: /actuator
   endpoint:
     health:
       show-details: always
       show-components: always
       probes:
         enabled: true
+    prometheus:
+      enabled: true
   health:
     redis:
       enabled: false
@@ -229,6 +232,13 @@ management:
       enabled: true
   circuitbreakerevents:
     enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ${spring.application.name}
+      service: api-gateway
 
 logging:
   level:

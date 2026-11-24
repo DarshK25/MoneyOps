@@ -1,0 +1,79 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'moneyops-prod'
+    environment: 'production'
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+# Load rules once and periodically evaluate them according to the global 'evaluation_interval'.
+rule_files:
+  - "alerts.yml"
+
+# Scrape configurations
+scrape_configs:
+  # Backend service (Spring Boot + Micrometer)
+  - job_name: 'backend'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['backend:8000']
+        labels:
+          service: 'backend'
+          tier: 'core'
+
+  # API Gateway (Spring Boot + Micrometer)
+  - job_name: 'api-gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['api-gateway:8002']
+        labels:
+          service: 'api-gateway'
+          tier: 'gateway'
+
+  # AI Gateway (Python FastAPI)
+  - job_name: 'ai-gateway'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['ai-gateway:8005']
+        labels:
+          service: 'ai-gateway'
+          tier: 'ai'
+
+  # Voice Service (Python FastAPI)
+  - job_name: 'voice-service'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['voice-service:8003']
+        labels:
+          service: 'voice-service'
+          tier: 'voice'
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+          tier: 'monitoring'
+
+  # Redis Exporter
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+        labels:
+          service: 'redis'
+          tier: 'cache'
+
+  # Kafka Exporter
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+        labels:
+          service: 'kafka'
+          tier: 'messaging'

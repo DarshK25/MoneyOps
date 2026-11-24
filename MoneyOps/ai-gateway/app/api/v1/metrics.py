@@ -1,0 +1,104 @@
+"""
+Prometheus Metrics Endpoint for AI Gateway
+"""
+from fastapi import APIRouter, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    REGISTRY,
+    Counter,
+    Histogram,
+    Gauge,
+    generate_latest,
+)
+
+router = APIRouter()
+
+# Custom Metrics
+# Request metrics
+http_requests_total = Counter(
+    "http_requests_total",
+    "Total HTTP requests",
+    ["method", "endpoint", "status"],
+)
+
+http_request_duration_seconds = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request latency",
+    ["method", "endpoint"],
+)
+
+# AI/LLM Metrics
+llm_invocation_total = Counter(
+    "llm_invocation_total",
+    "Total LLM invocations",
+    ["provider", "model"],
+)
+
+llm_invocation_errors_total = Counter(
+    "llm_invocation_errors_total",
+    "Total LLM invocation errors",
+    ["provider", "error_type"],
+)
+
+llm_invocation_duration_seconds = Histogram(
+    "llm_invocation_duration_seconds",
+    "LLM invocation latency",
+    ["provider", "model"],
+)
+
+# RAG Metrics
+rag_query_total = Counter(
+    "rag_query_total",
+    "Total RAG queries",
+    ["query_type"],
+)
+
+rag_retrieval_latency_seconds = Histogram(
+    "rag_retrieval_latency_seconds",
+    "RAG retrieval latency",
+    ["index_type"],
+)
+
+embedding_operations_total = Counter(
+    "embedding_operations_total",
+    "Total embedding operations",
+    ["operation"],
+)
+
+# Agent Metrics
+agent_execution_total = Counter(
+    "agent_execution_total",
+    "Total agent executions",
+    ["agent_type", "status"],
+)
+
+agent_execution_duration_seconds = Histogram(
+    "agent_execution_duration_seconds",
+    "Agent execution time",
+    ["agent_type"],
+    buckets=[0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0],
+)
+
+# Cache Metrics
+redis_cache_hits_total = Counter(
+    "redis_cache_hits_total",
+    "Total cache hits",
+    ["cache_type", "service"],
+)
+
+redis_cache_misses_total = Counter(
+    "redis_cache_misses_total",
+    "Total cache misses",
+    ["cache_type", "service"],
+)
+
+semantic_cache_hit_rate = Gauge(
+    "semantic_cache_hit_rate",
+    "Semantic cache hit rate",
+)
+
+
+@router.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint"""
+    return Response(content=generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)

@@ -97,6 +97,28 @@ spring:
 server:
   port: ${BACKEND_PORT:8000}
 
+# Actuator configuration for monitoring
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+    prometheus:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ${spring.application.name}
+      service: backend
+
 # gRPC server (used by AI Gateway for high-performance internal communication)
 grpc:
   server:
