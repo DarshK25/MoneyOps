@@ -230,6 +230,11 @@
             <artifactId>opentelemetry-instrumentation-annotations</artifactId>
             <version>2.1.0</version>
         </dependency>
+        <dependency>
+            <groupId>io.opentelemetry.instrumentation</groupId>
+            <artifactId>opentelemetry-grpc-1.6</artifactId>
+            <version>1.32.0-alpha</version>
+        </dependency>
         
         <!-- Logstash Encoder for structured logging with trace IDs -->
         <dependency>

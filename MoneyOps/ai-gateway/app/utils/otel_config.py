@@ -100,3 +100,11 @@ def get_current_span_id() -> str:
     if span and span.get_span_context().is_valid:
         return format(span.get_span_context().span_id, '016x')
     return None
+
+
+def create_span(name: str, attributes: dict = None):
+    """
+    Create a custom span with optional attributes
+    """
+    tracer = trace.get_tracer(__name__)
+    return tracer.start_as_current_span(name, attributes=attributes)
