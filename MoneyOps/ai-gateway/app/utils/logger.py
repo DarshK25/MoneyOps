@@ -8,6 +8,25 @@ import sys
 from app.config import settings
 
 
+def trace_id_processor(logger, method_name, event_dict):
+    """
+    Add trace_id and span_id to log events from OpenTelemetry context
+    """
+    try:
+        from app.utils.otel_config import get_current_trace_id, get_current_span_id
+        trace_id = get_current_trace_id()
+        span_id = get_current_span_id()
+        
+        if trace_id:
+            event_dict["trace_id"] = trace_id
+        if span_id:
+            event_dict["span_id"] = span_id
+    except Exception:
+        pass  # Don't fail logging if tracing unavailable
+    
+    return event_dict
+
+
 def setup_logging():
     """
     Configure structured logging
@@ -36,6 +55,7 @@ def setup_logging():
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
+            trace_id_processor,  # Add trace/span IDs
             structlog.processors.add_log_level,
             structlog.processors.StackInfoRenderer(),
             structlog.dev.set_exc_info,

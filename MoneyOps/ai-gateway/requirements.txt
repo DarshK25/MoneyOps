@@ -9,6 +9,18 @@ python-dotenv>=1.0.0
 tenacity>=8.2.3
 structlog>=24.1.0
 redis>=5.0.1
+
+# OpenTelemetry
+opentelemetry-api>=1.22.0
+opentelemetry-sdk>=1.22.0
+opentelemetry-exporter-otlp>=1.22.0
+opentelemetry-instrumentation-fastapi>=0.43b0
+opentelemetry-instrumentation-httpx>=0.43b0
+opentelemetry-instrumentation-redis>=0.43b0
+opentelemetry-instrumentation-grpc>=0.43b0
+opentelemetry-instrumentation-pymongo>=0.43b0
+opentelemetry-instrumentation-kafka-python>=0.43b0
+
 pymongo>=4.6.0  # durable agent audit trail + agent memory MongoStore
 python-jose[cryptography]>=3.3.0
 passlib[bcrypt]>=1.7.4

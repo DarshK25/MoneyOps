@@ -247,7 +247,26 @@ logging:
     org.springframework.cloud.gateway: ${LOG_LEVEL_CLOUD_GATEWAY:DEBUG}
     org.springframework.security: ${LOG_LEVEL_SECURITY:INFO}
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} [trace_id=%X{trace_id:-none} span_id=%X{span_id:-none}] - %msg%n"
+
+# OpenTelemetry Tracing
+management:
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+otel:
+  service:
+    name: ${OTEL_SERVICE_NAME:moneyops-api-gateway}
+  traces:
+    exporter: otlp
+  metrics:
+    exporter: none
+  logs:
+    exporter: none
 
 server:
   port: ${PORT:8002}

@@ -79,6 +79,14 @@ from app.utils.logger import setup_logging, get_logger
 setup_logging(settings.LOG_LEVEL)
 logger = get_logger(__name__)
 
+# Initialize OpenTelemetry tracing
+try:
+    from app.utils.otel_config import setup_opentelemetry
+    setup_opentelemetry()
+    logger.info("opentelemetry_enabled")
+except Exception as e:
+    logger.warning("opentelemetry_initialization_failed", error=str(e))
+
 
 # ── Health Check Server (runs in same event loop) ────────────────────────────
 _health_state = {

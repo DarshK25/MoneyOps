@@ -25,6 +25,14 @@ pydantic-settings>=2.1.0
 # Logging
 structlog>=24.0.0
 
+# OpenTelemetry
+opentelemetry-api>=1.22.0
+opentelemetry-sdk>=1.22.0
+opentelemetry-exporter-otlp>=1.22.0
+opentelemetry-instrumentation-fastapi>=0.43b0
+opentelemetry-instrumentation-httpx>=0.43b0
+opentelemetry-instrumentation-aiohttp>=0.43b0
+
 # Utilities
 tenacity>=8.2.0
 

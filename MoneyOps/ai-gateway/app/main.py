@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from app.config import settings
 from app.utils.logger import get_logger
 from app.utils.tracing import set_org_id, set_trace_id
+from app.utils.otel_config import setup_opentelemetry
 
 logger = get_logger(__name__)
 # Trigger reload for env update
@@ -125,6 +126,13 @@ app = FastAPI(
     description="AI-powered orchestration gateway for MoneyOps",
     lifespan=lifespan,
 )
+
+# Initialize OpenTelemetry tracing
+try:
+    setup_opentelemetry(app)
+    logger.info("opentelemetry_enabled")
+except Exception as e:
+    logger.warning("opentelemetry_initialization_failed", error=str(e))
 
 # CORS
 _ALLOWED_ORIGINS = [

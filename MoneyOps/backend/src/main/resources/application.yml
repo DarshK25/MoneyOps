@@ -136,6 +136,25 @@ logging:
   level:
     com.moneyops: DEBUG
 
+# OpenTelemetry Tracing
+management:
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+otel:
+  service:
+    name: ${OTEL_SERVICE_NAME:moneyops-backend}
+  traces:
+    exporter: otlp
+  metrics:
+    exporter: none
+  logs:
+    exporter: none
+
 app:
   mail:
     from-address: ${EMAIL_FROM_ADDRESS:onboarding@resend.dev}
