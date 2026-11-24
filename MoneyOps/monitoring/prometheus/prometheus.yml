@@ -54,6 +54,9 @@ scrape_configs:
           service: 'voice-service'
           tier: 'voice'
 
+  # Note: Frontend is a static React app served by nginx without custom metrics endpoint
+  # The 4 primary service metrics targets above are the focus for application monitoring
+
   # Prometheus self-monitoring
   - job_name: 'prometheus'
     static_configs:
