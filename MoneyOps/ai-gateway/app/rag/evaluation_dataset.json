@@ -1,0 +1,1031 @@
+{
+  "metadata": {
+    "created_at": "2024-01-15",
+    "version": "1.0",
+    "description": "RAG evaluation dataset with 100+ query-document pairs covering all business domains",
+    "total_queries": 102,
+    "domains": ["Finance", "Compliance", "Collections", "Growth", "TReDS"]
+  },
+  "queries": [
+    {
+      "id": "q001",
+      "domain": "Finance",
+      "query": "What is my outstanding balance?",
+      "relevant_docs": [
+        {"doc_id": "finance_001", "relevance": 3, "title": "Outstanding Invoices Report"},
+        {"doc_id": "finance_002", "relevance": 2, "title": "Account Receivables Guide"},
+        {"doc_id": "finance_010", "relevance": 1, "title": "Balance Sheet Overview"}
+      ]
+    },
+    {
+      "id": "q002",
+      "domain": "Finance",
+      "query": "Show me overdue invoices for this month",
+      "relevant_docs": [
+        {"doc_id": "finance_003", "relevance": 3, "title": "Overdue Invoice Management"},
+        {"doc_id": "finance_001", "relevance": 2, "title": "Outstanding Invoices Report"},
+        {"doc_id": "collections_001", "relevance": 2, "title": "Collections Workflow"}
+      ]
+    },
+    {
+      "id": "q003",
+      "domain": "Finance",
+      "query": "Create an invoice for Client ABC with 3 line items",
+      "relevant_docs": [
+        {"doc_id": "finance_004", "relevance": 3, "title": "Invoice Creation Guide"},
+        {"doc_id": "finance_005", "relevance": 2, "title": "Line Items and Tax Calculations"},
+        {"doc_id": "finance_006", "relevance": 1, "title": "Client Billing Procedures"}
+      ]
+    },
+    {
+      "id": "q004",
+      "domain": "Finance",
+      "query": "What are the payment terms for my invoices?",
+      "relevant_docs": [
+        {"doc_id": "finance_007", "relevance": 3, "title": "Payment Terms Configuration"},
+        {"doc_id": "finance_004", "relevance": 2, "title": "Invoice Creation Guide"},
+        {"doc_id": "collections_002", "relevance": 1, "title": "Payment Collection Policy"}
+      ]
+    },
+    {
+      "id": "q005",
+      "domain": "Finance",
+      "query": "How do I record a partial payment?",
+      "relevant_docs": [
+        {"doc_id": "finance_008", "relevance": 3, "title": "Payment Recording Procedures"},
+        {"doc_id": "finance_009", "relevance": 2, "title": "Partial Payment Handling"},
+        {"doc_id": "finance_002", "relevance": 1, "title": "Account Receivables Guide"}
+      ]
+    },
+    {
+      "id": "q006",
+      "domain": "Finance",
+      "query": "What is my total revenue for last quarter?",
+      "relevant_docs": [
+        {"doc_id": "finance_011", "relevance": 3, "title": "Quarterly Revenue Reports"},
+        {"doc_id": "finance_012", "relevance": 2, "title": "Financial Performance Metrics"},
+        {"doc_id": "growth_001", "relevance": 1, "title": "Revenue Growth Analysis"}
+      ]
+    },
+    {
+      "id": "q007",
+      "domain": "Finance",
+      "query": "Show me invoice templates",
+      "relevant_docs": [
+        {"doc_id": "finance_013", "relevance": 3, "title": "Invoice Templates Library"},
+        {"doc_id": "finance_004", "relevance": 2, "title": "Invoice Creation Guide"},
+        {"doc_id": "finance_014", "relevance": 1, "title": "Template Customization"}
+      ]
+    },
+    {
+      "id": "q008",
+      "domain": "Finance",
+      "query": "What is the aging breakdown of my receivables?",
+      "relevant_docs": [
+        {"doc_id": "finance_015", "relevance": 3, "title": "Receivables Aging Report"},
+        {"doc_id": "finance_002", "relevance": 2, "title": "Account Receivables Guide"},
+        {"doc_id": "collections_003", "relevance": 2, "title": "Aging Bucket Analysis"}
+      ]
+    },
+    {
+      "id": "q009",
+      "domain": "Finance",
+      "query": "How do I handle invoice disputes?",
+      "relevant_docs": [
+        {"doc_id": "finance_016", "relevance": 3, "title": "Invoice Dispute Resolution"},
+        {"doc_id": "collections_004", "relevance": 2, "title": "Dispute Management Workflow"},
+        {"doc_id": "finance_017", "relevance": 1, "title": "Client Communication Guidelines"}
+      ]
+    },
+    {
+      "id": "q010",
+      "domain": "Finance",
+      "query": "What are my largest outstanding invoices?",
+      "relevant_docs": [
+        {"doc_id": "finance_001", "relevance": 3, "title": "Outstanding Invoices Report"},
+        {"doc_id": "finance_018", "relevance": 2, "title": "Invoice Analysis Dashboard"},
+        {"doc_id": "collections_005", "relevance": 1, "title": "High-Value Collections"}
+      ]
+    },
+    {
+      "id": "q011",
+      "domain": "Finance",
+      "query": "Calculate late payment fees for overdue invoices",
+      "relevant_docs": [
+        {"doc_id": "finance_019", "relevance": 3, "title": "Late Payment Fee Calculation"},
+        {"doc_id": "finance_003", "relevance": 2, "title": "Overdue Invoice Management"},
+        {"doc_id": "collections_006", "relevance": 2, "title": "Late Fee Policy"}
+      ]
+    },
+    {
+      "id": "q012",
+      "domain": "Finance",
+      "query": "How do I set up recurring invoices?",
+      "relevant_docs": [
+        {"doc_id": "finance_020", "relevance": 3, "title": "Recurring Invoice Setup"},
+        {"doc_id": "finance_004", "relevance": 2, "title": "Invoice Creation Guide"},
+        {"doc_id": "finance_021", "relevance": 1, "title": "Automation Features"}
+      ]
+    },
+    {
+      "id": "q013",
+      "domain": "Finance",
+      "query": "What is my average payment collection time?",
+      "relevant_docs": [
+        {"doc_id": "finance_022", "relevance": 3, "title": "Days Sales Outstanding (DSO)"},
+        {"doc_id": "finance_012", "relevance": 2, "title": "Financial Performance Metrics"},
+        {"doc_id": "collections_007", "relevance": 2, "title": "Collection Efficiency Metrics"}
+      ]
+    },
+    {
+      "id": "q014",
+      "domain": "Finance",
+      "query": "Export all invoices to CSV",
+      "relevant_docs": [
+        {"doc_id": "finance_023", "relevance": 3, "title": "Data Export Guide"},
+        {"doc_id": "finance_024", "relevance": 2, "title": "Report Generation"},
+        {"doc_id": "finance_025", "relevance": 1, "title": "Integration Options"}
+      ]
+    },
+    {
+      "id": "q015",
+      "domain": "Finance",
+      "query": "How do I write off a bad debt?",
+      "relevant_docs": [
+        {"doc_id": "finance_026", "relevance": 3, "title": "Bad Debt Write-off Procedures"},
+        {"doc_id": "collections_008", "relevance": 2, "title": "Uncollectible Accounts"},
+        {"doc_id": "finance_027", "relevance": 1, "title": "Accounting Treatment"}
+      ]
+    },
+    {
+      "id": "q016",
+      "domain": "Finance",
+      "query": "What is my profit margin?",
+      "relevant_docs": [
+        {"doc_id": "finance_028", "relevance": 3, "title": "Profit Margin Analysis"},
+        {"doc_id": "finance_012", "relevance": 2, "title": "Financial Performance Metrics"},
+        {"doc_id": "growth_002", "relevance": 1, "title": "Profitability Optimization"}
+      ]
+    },
+    {
+      "id": "q017",
+      "domain": "Finance",
+      "query": "Show me expenses for the last month",
+      "relevant_docs": [
+        {"doc_id": "finance_029", "relevance": 3, "title": "Monthly Expense Report"},
+        {"doc_id": "finance_030", "relevance": 2, "title": "Expense Categorization"},
+        {"doc_id": "finance_031", "relevance": 1, "title": "Budget vs Actual Analysis"}
+      ]
+    },
+    {
+      "id": "q018",
+      "domain": "Finance",
+      "query": "What is my largest transaction this quarter?",
+      "relevant_docs": [
+        {"doc_id": "finance_032", "relevance": 3, "title": "Transaction History Report"},
+        {"doc_id": "finance_033", "relevance": 2, "title": "Large Transaction Analysis"},
+        {"doc_id": "finance_034", "relevance": 1, "title": "Quarterly Transactions"}
+      ]
+    },
+    {
+      "id": "q019",
+      "domain": "Finance",
+      "query": "How do I reconcile bank statements?",
+      "relevant_docs": [
+        {"doc_id": "finance_035", "relevance": 3, "title": "Bank Reconciliation Process"},
+        {"doc_id": "finance_036", "relevance": 2, "title": "Transaction Matching"},
+        {"doc_id": "finance_037", "relevance": 1, "title": "Banking Integration"}
+      ]
+    },
+    {
+      "id": "q020",
+      "domain": "Finance",
+      "query": "What are my credit note procedures?",
+      "relevant_docs": [
+        {"doc_id": "finance_038", "relevance": 3, "title": "Credit Note Guidelines"},
+        {"doc_id": "finance_016", "relevance": 2, "title": "Invoice Dispute Resolution"},
+        {"doc_id": "finance_039", "relevance": 1, "title": "Returns and Refunds"}
+      ]
+    },
+    {
+      "id": "q021",
+      "domain": "Compliance",
+      "query": "What is my GST liability for this quarter?",
+      "relevant_docs": [
+        {"doc_id": "compliance_001", "relevance": 3, "title": "GST Liability Calculation"},
+        {"doc_id": "compliance_002", "relevance": 2, "title": "Quarterly GST Returns"},
+        {"doc_id": "compliance_003", "relevance": 1, "title": "Tax Compliance Overview"}
+      ]
+    },
+    {
+      "id": "q022",
+      "domain": "Compliance",
+      "query": "When is the GST filing deadline?",
+      "relevant_docs": [
+        {"doc_id": "compliance_004", "relevance": 3, "title": "GST Filing Deadlines"},
+        {"doc_id": "compliance_002", "relevance": 2, "title": "Quarterly GST Returns"},
+        {"doc_id": "compliance_005", "relevance": 1, "title": "Compliance Calendar"}
+      ]
+    },
+    {
+      "id": "q023",
+      "domain": "Compliance",
+      "query": "How do I calculate TDS on payments?",
+      "relevant_docs": [
+        {"doc_id": "compliance_006", "relevance": 3, "title": "TDS Calculation Guide"},
+        {"doc_id": "compliance_007", "relevance": 2, "title": "Tax Deducted at Source (TDS) Rules"},
+        {"doc_id": "compliance_008", "relevance": 1, "title": "TDS Rates and Categories"}
+      ]
+    },
+    {
+      "id": "q024",
+      "domain": "Compliance",
+      "query": "What is the GST registration threshold?",
+      "relevant_docs": [
+        {"doc_id": "compliance_009", "relevance": 3, "title": "GST Registration Requirements"},
+        {"doc_id": "compliance_010", "relevance": 2, "title": "Threshold Limits by State"},
+        {"doc_id": "compliance_003", "relevance": 1, "title": "Tax Compliance Overview"}
+      ]
+    },
+    {
+      "id": "q025",
+      "domain": "Compliance",
+      "query": "How do I claim input tax credit?",
+      "relevant_docs": [
+        {"doc_id": "compliance_011", "relevance": 3, "title": "Input Tax Credit (ITC) Guidelines"},
+        {"doc_id": "compliance_012", "relevance": 2, "title": "ITC Eligibility and Claims"},
+        {"doc_id": "compliance_013", "relevance": 1, "title": "GST Credit Mechanism"}
+      ]
+    },
+    {
+      "id": "q026",
+      "domain": "Compliance",
+      "query": "What are the penalties for late GST filing?",
+      "relevant_docs": [
+        {"doc_id": "compliance_014", "relevance": 3, "title": "GST Penalties and Interest"},
+        {"doc_id": "compliance_004", "relevance": 2, "title": "GST Filing Deadlines"},
+        {"doc_id": "compliance_015", "relevance": 1, "title": "Compliance Violations"}
+      ]
+    },
+    {
+      "id": "q027",
+      "domain": "Compliance",
+      "query": "How do I file GST returns?",
+      "relevant_docs": [
+        {"doc_id": "compliance_016", "relevance": 3, "title": "GST Return Filing Process"},
+        {"doc_id": "compliance_002", "relevance": 2, "title": "Quarterly GST Returns"},
+        {"doc_id": "compliance_017", "relevance": 1, "title": "GST Portal Guide"}
+      ]
+    },
+    {
+      "id": "q028",
+      "domain": "Compliance",
+      "query": "What is the HSN code for my products?",
+      "relevant_docs": [
+        {"doc_id": "compliance_018", "relevance": 3, "title": "HSN Code Classification"},
+        {"doc_id": "compliance_019", "relevance": 2, "title": "Product Tax Categories"},
+        {"doc_id": "compliance_020", "relevance": 1, "title": "GST Rate Schedule"}
+      ]
+    },
+    {
+      "id": "q029",
+      "domain": "Compliance",
+      "query": "How do I reverse charge mechanism work?",
+      "relevant_docs": [
+        {"doc_id": "compliance_021", "relevance": 3, "title": "Reverse Charge Mechanism (RCM)"},
+        {"doc_id": "compliance_022", "relevance": 2, "title": "RCM Applicability"},
+        {"doc_id": "compliance_023", "relevance": 1, "title": "Tax Payment Procedures"}
+      ]
+    },
+    {
+      "id": "q030",
+      "domain": "Compliance",
+      "query": "What documents are required for GST audit?",
+      "relevant_docs": [
+        {"doc_id": "compliance_024", "relevance": 3, "title": "GST Audit Documentation"},
+        {"doc_id": "compliance_025", "relevance": 2, "title": "Audit Preparation Checklist"},
+        {"doc_id": "compliance_026", "relevance": 1, "title": "Record Keeping Requirements"}
+      ]
+    },
+    {
+      "id": "q031",
+      "domain": "Compliance",
+      "query": "How to handle interstate vs intrastate GST?",
+      "relevant_docs": [
+        {"doc_id": "compliance_027", "relevance": 3, "title": "IGST vs CGST/SGST"},
+        {"doc_id": "compliance_028", "relevance": 2, "title": "Interstate Transaction Rules"},
+        {"doc_id": "compliance_029", "relevance": 1, "title": "Place of Supply Determination"}
+      ]
+    },
+    {
+      "id": "q032",
+      "domain": "Compliance",
+      "query": "What is the composition scheme for GST?",
+      "relevant_docs": [
+        {"doc_id": "compliance_030", "relevance": 3, "title": "GST Composition Scheme"},
+        {"doc_id": "compliance_031", "relevance": 2, "title": "Composition Eligibility"},
+        {"doc_id": "compliance_032", "relevance": 1, "title": "Regular vs Composition Scheme"}
+      ]
+    },
+    {
+      "id": "q033",
+      "domain": "Compliance",
+      "query": "How do I generate e-invoices?",
+      "relevant_docs": [
+        {"doc_id": "compliance_033", "relevance": 3, "title": "E-Invoice Generation Guide"},
+        {"doc_id": "compliance_034", "relevance": 2, "title": "E-Invoice Portal Integration"},
+        {"doc_id": "compliance_035", "relevance": 1, "title": "Digital Invoice Compliance"}
+      ]
+    },
+    {
+      "id": "q034",
+      "domain": "Compliance",
+      "query": "What are the TDS return filing deadlines?",
+      "relevant_docs": [
+        {"doc_id": "compliance_036", "relevance": 3, "title": "TDS Return Filing Schedule"},
+        {"doc_id": "compliance_037", "relevance": 2, "title": "TDS Compliance Calendar"},
+        {"doc_id": "compliance_005", "relevance": 1, "title": "Compliance Calendar"}
+      ]
+    },
+    {
+      "id": "q035",
+      "domain": "Compliance",
+      "query": "How to issue TDS certificates?",
+      "relevant_docs": [
+        {"doc_id": "compliance_038", "relevance": 3, "title": "TDS Certificate Generation"},
+        {"doc_id": "compliance_039", "relevance": 2, "title": "Form 16A Guidelines"},
+        {"doc_id": "compliance_007", "relevance": 1, "title": "Tax Deducted at Source (TDS) Rules"}
+      ]
+    },
+    {
+      "id": "q036",
+      "domain": "Compliance",
+      "query": "What is GSTR-1 and when to file it?",
+      "relevant_docs": [
+        {"doc_id": "compliance_040", "relevance": 3, "title": "GSTR-1 Filing Guide"},
+        {"doc_id": "compliance_016", "relevance": 2, "title": "GST Return Filing Process"},
+        {"doc_id": "compliance_004", "relevance": 1, "title": "GST Filing Deadlines"}
+      ]
+    },
+    {
+      "id": "q037",
+      "domain": "Compliance",
+      "query": "How to reconcile GSTR-2A with purchase records?",
+      "relevant_docs": [
+        {"doc_id": "compliance_041", "relevance": 3, "title": "GSTR-2A Reconciliation"},
+        {"doc_id": "compliance_042", "relevance": 2, "title": "Purchase Register Matching"},
+        {"doc_id": "compliance_011", "relevance": 1, "title": "Input Tax Credit (ITC) Guidelines"}
+      ]
+    },
+    {
+      "id": "q038",
+      "domain": "Compliance",
+      "query": "What is the annual GST return?",
+      "relevant_docs": [
+        {"doc_id": "compliance_043", "relevance": 3, "title": "GSTR-9 Annual Return"},
+        {"doc_id": "compliance_044", "relevance": 2, "title": "Annual Compliance Requirements"},
+        {"doc_id": "compliance_002", "relevance": 1, "title": "Quarterly GST Returns"}
+      ]
+    },
+    {
+      "id": "q039",
+      "domain": "Compliance",
+      "query": "How to claim GST refund?",
+      "relevant_docs": [
+        {"doc_id": "compliance_045", "relevance": 3, "title": "GST Refund Process"},
+        {"doc_id": "compliance_046", "relevance": 2, "title": "Refund Eligibility and Procedures"},
+        {"doc_id": "compliance_047", "relevance": 1, "title": "Export Refunds"}
+      ]
+    },
+    {
+      "id": "q040",
+      "domain": "Compliance",
+      "query": "What is the GST rate for services?",
+      "relevant_docs": [
+        {"doc_id": "compliance_048", "relevance": 3, "title": "GST Rates for Services"},
+        {"doc_id": "compliance_020", "relevance": 2, "title": "GST Rate Schedule"},
+        {"doc_id": "compliance_049", "relevance": 1, "title": "Service Tax Classification"}
+      ]
+    },
+    {
+      "id": "q041",
+      "domain": "Collections",
+      "query": "What is the collections escalation process?",
+      "relevant_docs": [
+        {"doc_id": "collections_009", "relevance": 3, "title": "Collections Escalation Ladder"},
+        {"doc_id": "collections_010", "relevance": 2, "title": "Dunning Workflow"},
+        {"doc_id": "collections_001", "relevance": 1, "title": "Collections Workflow"}
+      ]
+    },
+    {
+      "id": "q042",
+      "domain": "Collections",
+      "query": "How do I send payment reminders?",
+      "relevant_docs": [
+        {"doc_id": "collections_011", "relevance": 3, "title": "Payment Reminder Configuration"},
+        {"doc_id": "collections_012", "relevance": 2, "title": "Automated Reminder Schedule"},
+        {"doc_id": "collections_013", "relevance": 1, "title": "Communication Templates"}
+      ]
+    },
+    {
+      "id": "q043",
+      "domain": "Collections",
+      "query": "Which clients have overdue payments?",
+      "relevant_docs": [
+        {"doc_id": "collections_014", "relevance": 3, "title": "Overdue Accounts Report"},
+        {"doc_id": "collections_003", "relevance": 2, "title": "Aging Bucket Analysis"},
+        {"doc_id": "collections_015", "relevance": 1, "title": "Client Payment Status"}
+      ]
+    },
+    {
+      "id": "q044",
+      "domain": "Collections",
+      "query": "What is the best time to contact clients for collections?",
+      "relevant_docs": [
+        {"doc_id": "collections_016", "relevance": 3, "title": "Collections Best Practices"},
+        {"doc_id": "collections_017", "relevance": 2, "title": "Contact Timing Optimization"},
+        {"doc_id": "collections_018", "relevance": 1, "title": "Client Communication Guide"}
+      ]
+    },
+    {
+      "id": "q045",
+      "domain": "Collections",
+      "query": "How to handle clients in the 90+ day bucket?",
+      "relevant_docs": [
+        {"doc_id": "collections_019", "relevance": 3, "title": "Severely Overdue Accounts"},
+        {"doc_id": "collections_009", "relevance": 2, "title": "Collections Escalation Ladder"},
+        {"doc_id": "collections_008", "relevance": 1, "title": "Uncollectible Accounts"}
+      ]
+    },
+    {
+      "id": "q046",
+      "domain": "Collections",
+      "query": "What payment plans can I offer to clients?",
+      "relevant_docs": [
+        {"doc_id": "collections_020", "relevance": 3, "title": "Payment Plan Options"},
+        {"doc_id": "collections_021", "relevance": 2, "title": "Installment Agreements"},
+        {"doc_id": "collections_022", "relevance": 1, "title": "Client Negotiation Strategies"}
+      ]
+    },
+    {
+      "id": "q047",
+      "domain": "Collections",
+      "query": "How do I track collection effectiveness?",
+      "relevant_docs": [
+        {"doc_id": "collections_007", "relevance": 3, "title": "Collection Efficiency Metrics"},
+        {"doc_id": "collections_023", "relevance": 2, "title": "Collections KPIs Dashboard"},
+        {"doc_id": "collections_024", "relevance": 1, "title": "Performance Analytics"}
+      ]
+    },
+    {
+      "id": "q048",
+      "domain": "Collections",
+      "query": "What are the legal steps for debt recovery?",
+      "relevant_docs": [
+        {"doc_id": "collections_025", "relevance": 3, "title": "Legal Debt Recovery Process"},
+        {"doc_id": "collections_026", "relevance": 2, "title": "Litigation Procedures"},
+        {"doc_id": "collections_027", "relevance": 1, "title": "Legal Notice Guidelines"}
+      ]
+    },
+    {
+      "id": "q049",
+      "domain": "Collections",
+      "query": "How to prioritize collection efforts?",
+      "relevant_docs": [
+        {"doc_id": "collections_028", "relevance": 3, "title": "Collections Prioritization"},
+        {"doc_id": "collections_029", "relevance": 2, "title": "Risk-Based Collections"},
+        {"doc_id": "collections_005", "relevance": 1, "title": "High-Value Collections"}
+      ]
+    },
+    {
+      "id": "q050",
+      "domain": "Collections",
+      "query": "What is the average collection period?",
+      "relevant_docs": [
+        {"doc_id": "collections_030", "relevance": 3, "title": "Average Collection Period"},
+        {"doc_id": "finance_022", "relevance": 2, "title": "Days Sales Outstanding (DSO)"},
+        {"doc_id": "collections_007", "relevance": 1, "title": "Collection Efficiency Metrics"}
+      ]
+    },
+    {
+      "id": "q051",
+      "domain": "Collections",
+      "query": "How to handle partial payment arrangements?",
+      "relevant_docs": [
+        {"doc_id": "collections_021", "relevance": 3, "title": "Installment Agreements"},
+        {"doc_id": "collections_020", "relevance": 2, "title": "Payment Plan Options"},
+        {"doc_id": "finance_009", "relevance": 1, "title": "Partial Payment Handling"}
+      ]
+    },
+    {
+      "id": "q052",
+      "domain": "Collections",
+      "query": "What information should I collect from delinquent clients?",
+      "relevant_docs": [
+        {"doc_id": "collections_031", "relevance": 3, "title": "Client Information Requirements"},
+        {"doc_id": "collections_016", "relevance": 2, "title": "Collections Best Practices"},
+        {"doc_id": "collections_032", "relevance": 1, "title": "Debt Recovery Documentation"}
+      ]
+    },
+    {
+      "id": "q053",
+      "domain": "Collections",
+      "query": "How to reduce days sales outstanding (DSO)?",
+      "relevant_docs": [
+        {"doc_id": "collections_033", "relevance": 3, "title": "DSO Reduction Strategies"},
+        {"doc_id": "finance_022", "relevance": 2, "title": "Days Sales Outstanding (DSO)"},
+        {"doc_id": "collections_016", "relevance": 1, "title": "Collections Best Practices"}
+      ]
+    },
+    {
+      "id": "q054",
+      "domain": "Collections",
+      "query": "What payment methods should I offer?",
+      "relevant_docs": [
+        {"doc_id": "collections_034", "relevance": 3, "title": "Payment Method Options"},
+        {"doc_id": "collections_035", "relevance": 2, "title": "Digital Payment Integration"},
+        {"doc_id": "finance_007", "relevance": 1, "title": "Payment Terms Configuration"}
+      ]
+    },
+    {
+      "id": "q055",
+      "domain": "Collections",
+      "query": "How to automate collections workflows?",
+      "relevant_docs": [
+        {"doc_id": "collections_036", "relevance": 3, "title": "Collections Automation"},
+        {"doc_id": "collections_012", "relevance": 2, "title": "Automated Reminder Schedule"},
+        {"doc_id": "collections_037", "relevance": 1, "title": "Workflow Configuration"}
+      ]
+    },
+    {
+      "id": "q056",
+      "domain": "Growth",
+      "query": "What are my growth opportunities?",
+      "relevant_docs": [
+        {"doc_id": "growth_003", "relevance": 3, "title": "Business Growth Opportunities"},
+        {"doc_id": "growth_004", "relevance": 2, "title": "Market Expansion Analysis"},
+        {"doc_id": "growth_005", "relevance": 1, "title": "Strategic Planning"}
+      ]
+    },
+    {
+      "id": "q057",
+      "domain": "Growth",
+      "query": "How is my revenue trending?",
+      "relevant_docs": [
+        {"doc_id": "growth_001", "relevance": 3, "title": "Revenue Growth Analysis"},
+        {"doc_id": "growth_006", "relevance": 2, "title": "Revenue Trend Reports"},
+        {"doc_id": "finance_011", "relevance": 1, "title": "Quarterly Revenue Reports"}
+      ]
+    },
+    {
+      "id": "q058",
+      "domain": "Growth",
+      "query": "Which clients have the highest growth potential?",
+      "relevant_docs": [
+        {"doc_id": "growth_007", "relevance": 3, "title": "Client Growth Potential Analysis"},
+        {"doc_id": "growth_008", "relevance": 2, "title": "Client Segmentation"},
+        {"doc_id": "growth_009", "relevance": 1, "title": "Account Development"}
+      ]
+    },
+    {
+      "id": "q059",
+      "domain": "Growth",
+      "query": "What is my market share?",
+      "relevant_docs": [
+        {"doc_id": "growth_010", "relevance": 3, "title": "Market Share Analysis"},
+        {"doc_id": "growth_011", "relevance": 2, "title": "Competitive Positioning"},
+        {"doc_id": "growth_012", "relevance": 1, "title": "Industry Benchmarking"}
+      ]
+    },
+    {
+      "id": "q060",
+      "domain": "Growth",
+      "query": "How can I increase my profit margins?",
+      "relevant_docs": [
+        {"doc_id": "growth_002", "relevance": 3, "title": "Profitability Optimization"},
+        {"doc_id": "growth_013", "relevance": 2, "title": "Cost Reduction Strategies"},
+        {"doc_id": "finance_028", "relevance": 1, "title": "Profit Margin Analysis"}
+      ]
+    },
+    {
+      "id": "q061",
+      "domain": "Growth",
+      "query": "What are the best performing products?",
+      "relevant_docs": [
+        {"doc_id": "growth_014", "relevance": 3, "title": "Product Performance Analysis"},
+        {"doc_id": "growth_015", "relevance": 2, "title": "Product Mix Optimization"},
+        {"doc_id": "growth_016", "relevance": 1, "title": "Sales Analytics"}
+      ]
+    },
+    {
+      "id": "q062",
+      "domain": "Growth",
+      "query": "How do I forecast future revenue?",
+      "relevant_docs": [
+        {"doc_id": "growth_017", "relevance": 3, "title": "Revenue Forecasting Models"},
+        {"doc_id": "growth_018", "relevance": 2, "title": "Predictive Analytics"},
+        {"doc_id": "growth_001", "relevance": 1, "title": "Revenue Growth Analysis"}
+      ]
+    },
+    {
+      "id": "q063",
+      "domain": "Growth",
+      "query": "What is my customer acquisition cost?",
+      "relevant_docs": [
+        {"doc_id": "growth_019", "relevance": 3, "title": "Customer Acquisition Cost (CAC)"},
+        {"doc_id": "growth_020", "relevance": 2, "title": "Marketing ROI Analysis"},
+        {"doc_id": "growth_021", "relevance": 1, "title": "Client Profitability"}
+      ]
+    },
+    {
+      "id": "q064",
+      "domain": "Growth",
+      "query": "How to improve customer retention?",
+      "relevant_docs": [
+        {"doc_id": "growth_022", "relevance": 3, "title": "Customer Retention Strategies"},
+        {"doc_id": "growth_023", "relevance": 2, "title": "Churn Reduction"},
+        {"doc_id": "growth_024", "relevance": 1, "title": "Client Satisfaction"}
+      ]
+    },
+    {
+      "id": "q065",
+      "domain": "Growth",
+      "query": "What are the seasonal trends in my business?",
+      "relevant_docs": [
+        {"doc_id": "growth_025", "relevance": 3, "title": "Seasonal Business Patterns"},
+        {"doc_id": "growth_026", "relevance": 2, "title": "Demand Forecasting"},
+        {"doc_id": "growth_027", "relevance": 1, "title": "Sales Cycle Analysis"}
+      ]
+    },
+    {
+      "id": "q066",
+      "domain": "Growth",
+      "query": "How to expand to new markets?",
+      "relevant_docs": [
+        {"doc_id": "growth_004", "relevance": 3, "title": "Market Expansion Analysis"},
+        {"doc_id": "growth_028", "relevance": 2, "title": "Geographic Expansion Strategy"},
+        {"doc_id": "growth_005", "relevance": 1, "title": "Strategic Planning"}
+      ]
+    },
+    {
+      "id": "q067",
+      "domain": "Growth",
+      "query": "What is my customer lifetime value?",
+      "relevant_docs": [
+        {"doc_id": "growth_029", "relevance": 3, "title": "Customer Lifetime Value (CLV)"},
+        {"doc_id": "growth_021", "relevance": 2, "title": "Client Profitability"},
+        {"doc_id": "growth_030", "relevance": 1, "title": "Long-term Value Analysis"}
+      ]
+    },
+    {
+      "id": "q068",
+      "domain": "Growth",
+      "query": "How to optimize pricing strategy?",
+      "relevant_docs": [
+        {"doc_id": "growth_031", "relevance": 3, "title": "Pricing Strategy Optimization"},
+        {"doc_id": "growth_032", "relevance": 2, "title": "Value-Based Pricing"},
+        {"doc_id": "growth_033", "relevance": 1, "title": "Competitive Pricing Analysis"}
+      ]
+    },
+    {
+      "id": "q069",
+      "domain": "Growth",
+      "query": "What are my key performance indicators?",
+      "relevant_docs": [
+        {"doc_id": "growth_034", "relevance": 3, "title": "Business KPI Dashboard"},
+        {"doc_id": "growth_035", "relevance": 2, "title": "Performance Metrics"},
+        {"doc_id": "finance_012", "relevance": 1, "title": "Financial Performance Metrics"}
+      ]
+    },
+    {
+      "id": "q070",
+      "domain": "Growth",
+      "query": "How to identify upselling opportunities?",
+      "relevant_docs": [
+        {"doc_id": "growth_036", "relevance": 3, "title": "Upselling and Cross-selling"},
+        {"doc_id": "growth_037", "relevance": 2, "title": "Client Needs Analysis"},
+        {"doc_id": "growth_007", "relevance": 1, "title": "Client Growth Potential Analysis"}
+      ]
+    },
+    {
+      "id": "q071",
+      "domain": "TReDS",
+      "query": "What is TReDS and how does it work?",
+      "relevant_docs": [
+        {"doc_id": "treds_001", "relevance": 3, "title": "TReDS Platform Overview"},
+        {"doc_id": "treds_002", "relevance": 2, "title": "Invoice Discounting Basics"},
+        {"doc_id": "treds_003", "relevance": 1, "title": "MSME Financing Options"}
+      ]
+    },
+    {
+      "id": "q072",
+      "domain": "TReDS",
+      "query": "How do I register on TReDS?",
+      "relevant_docs": [
+        {"doc_id": "treds_004", "relevance": 3, "title": "TReDS Registration Process"},
+        {"doc_id": "treds_005", "relevance": 2, "title": "Registration Requirements"},
+        {"doc_id": "treds_001", "relevance": 1, "title": "TReDS Platform Overview"}
+      ]
+    },
+    {
+      "id": "q073",
+      "domain": "TReDS",
+      "query": "What are the benefits of TReDS for MSMEs?",
+      "relevant_docs": [
+        {"doc_id": "treds_006", "relevance": 3, "title": "TReDS Benefits for MSMEs"},
+        {"doc_id": "treds_003", "relevance": 2, "title": "MSME Financing Options"},
+        {"doc_id": "treds_007", "relevance": 1, "title": "Working Capital Solutions"}
+      ]
+    },
+    {
+      "id": "q074",
+      "domain": "TReDS",
+      "query": "How to upload invoices on TReDS?",
+      "relevant_docs": [
+        {"doc_id": "treds_008", "relevance": 3, "title": "Invoice Upload Guide"},
+        {"doc_id": "treds_009", "relevance": 2, "title": "Invoice Requirements for TReDS"},
+        {"doc_id": "treds_010", "relevance": 1, "title": "TReDS Platform Operations"}
+      ]
+    },
+    {
+      "id": "q075",
+      "domain": "TReDS",
+      "query": "What is the discount rate on TReDS?",
+      "relevant_docs": [
+        {"doc_id": "treds_011", "relevance": 3, "title": "TReDS Pricing and Rates"},
+        {"doc_id": "treds_012", "relevance": 2, "title": "Invoice Discounting Costs"},
+        {"doc_id": "treds_002", "relevance": 1, "title": "Invoice Discounting Basics"}
+      ]
+    },
+    {
+      "id": "q076",
+      "domain": "TReDS",
+      "query": "How long does TReDS financing take?",
+      "relevant_docs": [
+        {"doc_id": "treds_013", "relevance": 3, "title": "TReDS Processing Timeline"},
+        {"doc_id": "treds_014", "relevance": 2, "title": "Quick Financing Process"},
+        {"doc_id": "treds_015", "relevance": 1, "title": "Platform Efficiency"}
+      ]
+    },
+    {
+      "id": "q077",
+      "domain": "TReDS",
+      "query": "What are the eligibility criteria for TReDS?",
+      "relevant_docs": [
+        {"doc_id": "treds_016", "relevance": 3, "title": "TReDS Eligibility Requirements"},
+        {"doc_id": "treds_017", "relevance": 2, "title": "MSME Classification"},
+        {"doc_id": "treds_005", "relevance": 1, "title": "Registration Requirements"}
+      ]
+    },
+    {
+      "id": "q078",
+      "domain": "TReDS",
+      "query": "How to track TReDS transactions?",
+      "relevant_docs": [
+        {"doc_id": "treds_018", "relevance": 3, "title": "Transaction Tracking Dashboard"},
+        {"doc_id": "treds_019", "relevance": 2, "title": "TReDS Reporting Features"},
+        {"doc_id": "treds_010", "relevance": 1, "title": "TReDS Platform Operations"}
+      ]
+    },
+    {
+      "id": "q079",
+      "domain": "TReDS",
+      "query": "What documents are required for TReDS?",
+      "relevant_docs": [
+        {"doc_id": "treds_020", "relevance": 3, "title": "TReDS Documentation Requirements"},
+        {"doc_id": "treds_009", "relevance": 2, "title": "Invoice Requirements for TReDS"},
+        {"doc_id": "treds_005", "relevance": 1, "title": "Registration Requirements"}
+      ]
+    },
+    {
+      "id": "q080",
+      "domain": "TReDS",
+      "query": "How to resolve TReDS disputes?",
+      "relevant_docs": [
+        {"doc_id": "treds_021", "relevance": 3, "title": "TReDS Dispute Resolution"},
+        {"doc_id": "treds_022", "relevance": 2, "title": "Invoice Discrepancy Handling"},
+        {"doc_id": "treds_023", "relevance": 1, "title": "Platform Support Services"}
+      ]
+    },
+    {
+      "id": "q081",
+      "domain": "TReDS",
+      "query": "What are the charges on TReDS platform?",
+      "relevant_docs": [
+        {"doc_id": "treds_011", "relevance": 3, "title": "TReDS Pricing and Rates"},
+        {"doc_id": "treds_024", "relevance": 2, "title": "Platform Fees Structure"},
+        {"doc_id": "treds_025", "relevance": 1, "title": "Cost Comparison"}
+      ]
+    },
+    {
+      "id": "q082",
+      "domain": "TReDS",
+      "query": "How to cancel a TReDS bid?",
+      "relevant_docs": [
+        {"doc_id": "treds_026", "relevance": 3, "title": "Bid Cancellation Process"},
+        {"doc_id": "treds_027", "relevance": 2, "title": "TReDS Transaction Management"},
+        {"doc_id": "treds_010", "relevance": 1, "title": "TReDS Platform Operations"}
+      ]
+    },
+    {
+      "id": "q083",
+      "domain": "TReDS",
+      "query": "What is the settlement process on TReDS?",
+      "relevant_docs": [
+        {"doc_id": "treds_028", "relevance": 3, "title": "TReDS Settlement Process"},
+        {"doc_id": "treds_029", "relevance": 2, "title": "Payment Reconciliation"},
+        {"doc_id": "treds_030", "relevance": 1, "title": "Transaction Lifecycle"}
+      ]
+    },
+    {
+      "id": "q084",
+      "domain": "TReDS",
+      "query": "How to integrate TReDS with accounting software?",
+      "relevant_docs": [
+        {"doc_id": "treds_031", "relevance": 3, "title": "TReDS Integration Guide"},
+        {"doc_id": "treds_032", "relevance": 2, "title": "API Documentation"},
+        {"doc_id": "treds_033", "relevance": 1, "title": "System Integration"}
+      ]
+    },
+    {
+      "id": "q085",
+      "domain": "TReDS",
+      "query": "What are the risks of TReDS financing?",
+      "relevant_docs": [
+        {"doc_id": "treds_034", "relevance": 3, "title": "TReDS Risk Management"},
+        {"doc_id": "treds_035", "relevance": 2, "title": "Invoice Discounting Risks"},
+        {"doc_id": "treds_036", "relevance": 1, "title": "Risk Mitigation Strategies"}
+      ]
+    },
+    {
+      "id": "q086",
+      "domain": "Finance",
+      "query": "Which client has the most overdue invoices?",
+      "relevant_docs": [
+        {"doc_id": "finance_001", "relevance": 3, "title": "Outstanding Invoices Report"},
+        {"doc_id": "collections_014", "relevance": 2, "title": "Overdue Accounts Report"},
+        {"doc_id": "collections_003", "relevance": 2, "title": "Aging Bucket Analysis"}
+      ]
+    },
+    {
+      "id": "q087",
+      "domain": "Finance",
+      "query": "What is my cash flow forecast for next month?",
+      "relevant_docs": [
+        {"doc_id": "finance_040", "relevance": 3, "title": "Cash Flow Forecasting"},
+        {"doc_id": "finance_041", "relevance": 2, "title": "Liquidity Planning"},
+        {"doc_id": "growth_017", "relevance": 1, "title": "Revenue Forecasting Models"}
+      ]
+    },
+    {
+      "id": "q088",
+      "domain": "Compliance",
+      "query": "What is the interest rate for late GST payment?",
+      "relevant_docs": [
+        {"doc_id": "compliance_014", "relevance": 3, "title": "GST Penalties and Interest"},
+        {"doc_id": "compliance_050", "relevance": 2, "title": "GST Interest Calculation"},
+        {"doc_id": "compliance_015", "relevance": 1, "title": "Compliance Violations"}
+      ]
+    },
+    {
+      "id": "q089",
+      "domain": "Collections",
+      "query": "What is the success rate of my collections team?",
+      "relevant_docs": [
+        {"doc_id": "collections_007", "relevance": 3, "title": "Collection Efficiency Metrics"},
+        {"doc_id": "collections_023", "relevance": 2, "title": "Collections KPIs Dashboard"},
+        {"doc_id": "collections_038", "relevance": 1, "title": "Team Performance Analytics"}
+      ]
+    },
+    {
+      "id": "q090",
+      "domain": "Growth",
+      "query": "What are my top 5 clients by revenue?",
+      "relevant_docs": [
+        {"doc_id": "growth_039", "relevance": 3, "title": "Top Clients Analysis"},
+        {"doc_id": "growth_040", "relevance": 2, "title": "Client Revenue Ranking"},
+        {"doc_id": "growth_008", "relevance": 1, "title": "Client Segmentation"}
+      ]
+    },
+    {
+      "id": "q091",
+      "domain": "Finance",
+      "query": "How do I categorize transactions?",
+      "relevant_docs": [
+        {"doc_id": "finance_030", "relevance": 3, "title": "Expense Categorization"},
+        {"doc_id": "finance_042", "relevance": 2, "title": "Chart of Accounts"},
+        {"doc_id": "finance_043", "relevance": 1, "title": "Transaction Classification"}
+      ]
+    },
+    {
+      "id": "q092",
+      "domain": "Finance",
+      "query": "What is my working capital ratio?",
+      "relevant_docs": [
+        {"doc_id": "finance_044", "relevance": 3, "title": "Working Capital Analysis"},
+        {"doc_id": "finance_045", "relevance": 2, "title": "Liquidity Ratios"},
+        {"doc_id": "finance_012", "relevance": 1, "title": "Financial Performance Metrics"}
+      ]
+    },
+    {
+      "id": "q093",
+      "domain": "Compliance",
+      "query": "How to handle GST for exports?",
+      "relevant_docs": [
+        {"doc_id": "compliance_051", "relevance": 3, "title": "Export GST Procedures"},
+        {"doc_id": "compliance_052", "relevance": 2, "title": "Zero-Rated Supplies"},
+        {"doc_id": "compliance_047", "relevance": 1, "title": "Export Refunds"}
+      ]
+    },
+    {
+      "id": "q094",
+      "domain": "Collections",
+      "query": "What is the optimal dunning frequency?",
+      "relevant_docs": [
+        {"doc_id": "collections_010", "relevance": 3, "title": "Dunning Workflow"},
+        {"doc_id": "collections_012", "relevance": 2, "title": "Automated Reminder Schedule"},
+        {"doc_id": "collections_016", "relevance": 1, "title": "Collections Best Practices"}
+      ]
+    },
+    {
+      "id": "q095",
+      "domain": "Growth",
+      "query": "How to calculate customer churn rate?",
+      "relevant_docs": [
+        {"doc_id": "growth_023", "relevance": 3, "title": "Churn Reduction"},
+        {"doc_id": "growth_041", "relevance": 2, "title": "Churn Rate Calculation"},
+        {"doc_id": "growth_022", "relevance": 1, "title": "Customer Retention Strategies"}
+      ]
+    },
+    {
+      "id": "q096",
+      "domain": "TReDS",
+      "query": "What is the difference between factoring and TReDS?",
+      "relevant_docs": [
+        {"doc_id": "treds_037", "relevance": 3, "title": "TReDS vs Traditional Factoring"},
+        {"doc_id": "treds_002", "relevance": 2, "title": "Invoice Discounting Basics"},
+        {"doc_id": "treds_038", "relevance": 1, "title": "Financing Options Comparison"}
+      ]
+    },
+    {
+      "id": "q097",
+      "domain": "Finance",
+      "query": "How to generate financial statements?",
+      "relevant_docs": [
+        {"doc_id": "finance_046", "relevance": 3, "title": "Financial Statement Generation"},
+        {"doc_id": "finance_047", "relevance": 2, "title": "P&L and Balance Sheet"},
+        {"doc_id": "finance_024", "relevance": 1, "title": "Report Generation"}
+      ]
+    },
+    {
+      "id": "q098",
+      "domain": "Compliance",
+      "query": "What is GSTIN and how to verify it?",
+      "relevant_docs": [
+        {"doc_id": "compliance_053", "relevance": 3, "title": "GSTIN Verification"},
+        {"doc_id": "compliance_009", "relevance": 2, "title": "GST Registration Requirements"},
+        {"doc_id": "compliance_054", "relevance": 1, "title": "Tax Identification Numbers"}
+      ]
+    },
+    {
+      "id": "q099",
+      "domain": "Collections",
+      "query": "How to segment clients for collections?",
+      "relevant_docs": [
+        {"doc_id": "collections_029", "relevance": 3, "title": "Risk-Based Collections"},
+        {"doc_id": "collections_028", "relevance": 2, "title": "Collections Prioritization"},
+        {"doc_id": "collections_039", "relevance": 1, "title": "Client Segmentation Strategy"}
+      ]
+    },
+    {
+      "id": "q100",
+      "domain": "Growth",
+      "query": "What is my year-over-year growth rate?",
+      "relevant_docs": [
+        {"doc_id": "growth_001", "relevance": 3, "title": "Revenue Growth Analysis"},
+        {"doc_id": "growth_042", "relevance": 2, "title": "YoY Growth Calculation"},
+        {"doc_id": "growth_006", "relevance": 1, "title": "Revenue Trend Reports"}
+      ]
+    },
+    {
+      "id": "q101",
+      "domain": "Finance",
+      "query": "How to handle foreign currency invoices?",
+      "relevant_docs": [
+        {"doc_id": "finance_048", "relevance": 3, "title": "Foreign Currency Transactions"},
+        {"doc_id": "finance_049", "relevance": 2, "title": "Exchange Rate Management"},
+        {"doc_id": "finance_004", "relevance": 1, "title": "Invoice Creation Guide"}
+      ]
+    },
+    {
+      "id": "q102",
+      "domain": "Compliance",
+      "query": "What is SAC code for services?",
+      "relevant_docs": [
+        {"doc_id": "compliance_055", "relevance": 3, "title": "SAC Code Classification"},
+        {"doc_id": "compliance_018", "relevance": 2, "title": "HSN Code Classification"},
+        {"doc_id": "compliance_048", "relevance": 1, "title": "GST Rates for Services"}
+      ]
+    }
+  ]
+}
