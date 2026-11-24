@@ -29,10 +29,12 @@ class EvaluationMetrics:
 
 
 def _compute_dcg(relevances: List[int], k: int) -> float:
-    """Compute Discounted Cumulative Gain (DCG)."""
+    """Compute Discounted Cumulative Gain (DCG) using standard IR formula."""
+    import math
     dcg = 0.0
     for i, rel in enumerate(relevances[:k], start=1):
-        dcg += rel / (1.0 if i == 1 else (i - 1).bit_length() + 1)
+        # Standard IR formula: DCG = Σ rel / log2(rank + 1)
+        dcg += rel / math.log2(i + 1)
     return dcg
 
 
