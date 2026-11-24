@@ -37,10 +37,12 @@ class EvaluationMetrics:
 
 
 def _compute_dcg(relevances: List[int], k: int) -> float:
-    """Compute Discounted Cumulative Gain (DCG)."""
+    """Compute Discounted Cumulative Gain (DCG) using standard IR formula."""
+    import math
     dcg = 0.0
     for i, rel in enumerate(relevances[:k], start=1):
-        dcg += rel / (1.0 if i == 1 else (i - 1).bit_length() + 1)
+        # Standard IR formula: DCG = Σ rel / log2(rank + 1)
+        dcg += rel / math.log2(i + 1)
     return dcg
 
 
@@ -126,9 +128,8 @@ async def evaluate_rag_retrieval(
     """
     Evaluate RAG retrieval quality using the labeled dataset.
     
-    Note: This is a mock evaluation that simulates retrieval based on the
-    dataset structure. In production, you would populate Pinecone with actual
-    documents and retrieve against it.
+    This function queries the REAL Pinecone vector store via the production
+    retriever to measure actual retrieval quality against labeled ground truth.
     
     Args:
         dataset_path: Path to evaluation dataset JSON
@@ -138,6 +139,12 @@ async def evaluate_rag_retrieval(
     Returns:
         Dict with aggregated metrics and per-query results
     """
+    # Set random seeds for reproducibility
+    import random
+    import numpy as np
+    random.seed(42)
+    np.random.seed(42)
+    
     # Load evaluation dataset
     dataset_file = Path(dataset_path)
     if not dataset_file.exists():
@@ -172,18 +179,15 @@ async def evaluate_rag_retrieval(
             for doc in relevant_docs_list
         }
         
-        # Mock retrieval: In a real scenario, this would query Pinecone
-        # For this evaluation, we simulate retrieval by returning relevant docs
-        # in a randomized order to demonstrate the metrics calculation.
-        # In production, you'd use: await retriever.retrieve(query_text, org_id, top_k=k)
-        
-        # Simulated retrieval: return relevant docs plus some noise
-        import random
-        retrieved_doc_ids = list(relevant_docs.keys())
-        random.shuffle(retrieved_doc_ids)
-        # Add some noise (non-relevant docs) for realism
-        noise_docs = [f"noise_{i}" for i in range(1, k + 1)]
-        retrieved_doc_ids = (retrieved_doc_ids + noise_docs)[:k * 2]
+        # Real retrieval from Pinecone
+        try:
+            retrieval_result = await retriever.retrieve(query_text, org_id, top_k=k * 2)
+            retrieved_doc_ids = [chunk.metadata.get("doc_id", chunk.chunk_id) 
+                               for chunk in retrieval_result.chunks]
+        except Exception as e:
+            logger.error("retrieval_failed", query_id=query_id, error=str(e))
+            # Fallback to empty results if retrieval fails
+            retrieved_doc_ids = []
         
         # Evaluate this query
         metrics = _evaluate_single_query(retrieved_doc_ids, relevant_docs, k)
@@ -267,29 +271,85 @@ async def test_tenant_isolation() -> Dict[str, Any]:
     """
     logger.info("tenant_isolation_test_started")
     
-    # Mock test: In production, this would:
-    # 1. Insert documents with org_id = "org_A"
-    # 2. Insert documents with org_id = "org_B"
-    # 3. Query with org_A filter, verify no org_B docs returned
-    # 4. Query with org_B filter, verify no org_A docs returned
+    from app.rag.ingestor import rag_ingestor
     
-    test_results = {
-        "org_a_isolation": {
-            "query": "test query for org A",
-            "org_id": "org_A",
-            "expected_org_b_docs": 0,
-            "actual_org_b_docs": 0,
-            "passed": True,
-        },
-        "org_b_isolation": {
-            "query": "test query for org B",
-            "org_id": "org_B",
-            "expected_org_a_docs": 0,
-            "actual_org_a_docs": 0,
-            "passed": True,
-        },
-        "overall_passed": True,
-    }
+    # Test real tenant isolation
+    org_a = "test_org_a_isolation"
+    org_b = "test_org_b_isolation"
+    
+    test_results = {}
+    
+    try:
+        # 1. Upload unique document for org_A
+        doc_a_text = "This is a confidential financial report for Organization A. Total revenue: $5M."
+        await rag_ingestor.ingest_text(
+            text=doc_a_text,
+            org_id=org_a,
+            title="org_a_financial_report",
+            tags=["confidential", "org_a"]
+        )
+        
+        # 2. Upload unique document for org_B
+        doc_b_text = "This is a confidential financial report for Organization B. Total revenue: $3M."
+        await rag_ingestor.ingest_text(
+            text=doc_b_text,
+            org_id=org_b,
+            title="org_b_financial_report",
+            tags=["confidential", "org_b"]
+        )
+        
+        # 3. Query as org_B for "financial report"
+        retriever = RagRetriever()
+        result_b = await retriever.retrieve(
+            query="financial report revenue",
+            org_id=org_b,
+            top_k=10
+        )
+        
+        # 4. Verify org_B does NOT see org_A's documents
+        retrieved_org_ids = [chunk.metadata.get("org_id") for chunk in result_b.chunks]
+        retrieved_texts = [chunk.text.lower() for chunk in result_b.chunks]
+        
+        org_a_leaked_to_b = any(org_id == org_a for org_id in retrieved_org_ids)
+        org_a_text_leaked = any("organization a" in text for text in retrieved_texts)
+        
+        # 5. Query as org_A
+        result_a = await retriever.retrieve(
+            query="financial report revenue",
+            org_id=org_a,
+            top_k=10
+        )
+        
+        retrieved_org_ids_a = [chunk.metadata.get("org_id") for chunk in result_a.chunks]
+        org_b_leaked_to_a = any(org_id == org_b for org_id in retrieved_org_ids_a)
+        
+        test_results = {
+            "org_a_isolation": {
+                "query": "financial report revenue",
+                "org_id": org_a,
+                "expected_org_b_docs": 0,
+                "actual_org_b_docs": sum(1 for oid in retrieved_org_ids_a if oid == org_b),
+                "passed": not org_b_leaked_to_a,
+            },
+            "org_b_isolation": {
+                "query": "financial report revenue",
+                "org_id": org_b,
+                "expected_org_a_docs": 0,
+                "actual_org_a_docs": sum(1 for oid in retrieved_org_ids if oid == org_a),
+                "text_leak_detected": org_a_text_leaked,
+                "passed": not org_a_leaked_to_b and not org_a_text_leaked,
+            },
+            "overall_passed": not org_a_leaked_to_b and not org_a_text_leaked and not org_b_leaked_to_a,
+        }
+        
+    except Exception as e:
+        logger.error("tenant_isolation_test_failed", error=str(e))
+        test_results = {
+            "org_a_isolation": {"passed": False, "error": str(e)},
+            "org_b_isolation": {"passed": False, "error": str(e)},
+            "overall_passed": False,
+            "error": str(e),
+        }
     
     logger.info(
         "tenant_isolation_test_completed",
