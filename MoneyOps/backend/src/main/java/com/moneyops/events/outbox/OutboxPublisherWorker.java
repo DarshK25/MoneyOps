@@ -59,7 +59,7 @@ public class OutboxPublisherWorker {
                 } catch (Exception e) {
                     failureCount++;
                     log.error("Failed to publish outbox event {}: {}", event.getId(), e.getMessage(), e);
-                    recordFailure(event, e.getMessage());
+                    // Error already handled and recorded within publishEvent()
                 }
             }
 
@@ -71,6 +71,7 @@ public class OutboxPublisherWorker {
 
     /**
      * Publish a single outbox event to Kafka.
+     * Uses synchronous publishing to ensure database state updates occur within transaction boundary.
      */
     @Transactional
     protected void publishEvent(OutboxEntity event) {
@@ -78,41 +79,34 @@ public class OutboxPublisherWorker {
         String key = event.getAggregateId().toString();
         String payload = serializePayload(event.getPayload());
 
-        // Publish to Kafka
-        kafkaTemplate.send(topic, key, payload)
-                .thenAccept(result -> {
-                    // Mark as published in database
-                    markPublished(event, topic);
-                    log.debug("Published outbox event {} to topic {}", event.getId(), topic);
-                })
-                .exceptionally(ex -> {
-                    log.error("Kafka send failed for outbox event {}: {}", event.getId(), ex.getMessage());
-                    recordFailure(event, ex.getMessage());
-                    return null;
-                });
-    }
-
-    /**
-     * Mark event as successfully published.
-     */
-    @Transactional
-    protected void markPublished(OutboxEntity event, String topic) {
-        event.markPublished(topic);
-        outboxRepository.save(event);
-    }
-
-    /**
-     * Record publishing failure and increment retry count.
-     */
-    @Transactional
-    protected void recordFailure(OutboxEntity event, String error) {
-        event.recordFailure(error);
-        outboxRepository.save(event);
-        
-        if (!event.canRetry()) {
-            log.error("Outbox event {} exceeded max retry count ({}), moving to DLT", 
-                    event.getId(), event.getRetryCount());
-            // TODO: Implement dead letter topic (DLT) forwarding in GAP-003
+        try {
+            // Publish to Kafka synchronously with 5-second timeout
+            kafkaTemplate.send(topic, key, payload).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            
+            // Mark as published in database (within same transaction)
+            event.markPublished(topic);
+            outboxRepository.save(event);
+            
+            log.debug("Published outbox event {} to topic {}", event.getId(), topic);
+        } catch (Exception ex) {
+            // Handle Kafka publishing failure
+            log.error("Kafka send failed for outbox event {}: {}", event.getId(), ex.getMessage());
+            
+            try {
+                event.recordFailure(ex.getMessage());
+                outboxRepository.save(event);
+                
+                if (!event.canRetry()) {
+                    log.error("Outbox event {} exceeded max retry count ({}), moving to DLT", 
+                            event.getId(), event.getRetryCount());
+                    // TODO: Implement dead letter topic (DLT) forwarding in GAP-003
+                }
+            } catch (Exception dbEx) {
+                log.error("CRITICAL: Failed to record Kafka failure for event {}: {}", 
+                        event.getId(), dbEx.getMessage(), dbEx);
+                // Re-throw to prevent event from being marked as processed
+                throw new RuntimeException("Failed to record event failure", dbEx);
+            }
         }
     }
 

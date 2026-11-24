@@ -863,7 +863,6 @@ return createdTransaction;
     }
 
     private void publishClientEvent(String clientId, String orgId, String eventType, String message, Object clientData) {
-        if (kafkaEventPublisher == null) return;
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("clientId", clientId);
@@ -873,13 +872,18 @@ return createdTransaction;
             payload.put("data", clientData);
             payload.put("timestamp", LocalDateTime.now().toString());
             
-            com.moneyops.events.dto.DomainEvent event = new com.moneyops.events.dto.DomainEvent(
-                "moneyops.client.events", clientId, payload
+            // Use transactional outbox pattern for reliable event delivery
+            outboxService.writeEvent(
+                "CLIENT",
+                UUID.fromString(clientId),
+                eventType,
+                payload,
+                UUID.fromString(orgId)
             );
-            kafkaEventPublisher.publish(event);
-            log.debug("Published client event: {}", eventType);
+            log.debug("Written client event to outbox: {}", eventType);
         } catch (Exception e) {
-            log.warn("Failed to publish client event: {}", e.getMessage());
+            log.error("Failed to write client event to outbox: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to write event to outbox", e);
         }
     }
 
