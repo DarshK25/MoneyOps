@@ -142,6 +142,10 @@ def evaluate_rag_retrieval(
     if not queries:
         raise ValueError("No queries found in evaluation dataset")
     
+    # Set random seeds for reproducibility
+    import random
+    random.seed(42)
+    
     # Per-query results storage
     per_query_results: List[Dict[str, Any]] = []
     all_precisions: List[float] = []
