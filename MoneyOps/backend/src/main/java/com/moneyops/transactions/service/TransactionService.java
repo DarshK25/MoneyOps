@@ -1,8 +1,7 @@
 package com.moneyops.transactions.service;
 
 import com.moneyops.compliance.ComplianceMetadataService;
-import com.moneyops.events.dto.DomainEvent;
-import com.moneyops.events.producer.IEventPublisher;
+import com.moneyops.events.outbox.OutboxService;
 import com.moneyops.jpa.persistence.TransactionDocumentStore;
 import com.moneyops.transactions.dto.TransactionDto;
 import com.moneyops.transactions.entity.Transaction;
@@ -40,12 +39,7 @@ public class TransactionService {
     private final TransactionMapper transactionMapper;
     private final TransactionValidator transactionValidator;
     private final ComplianceMetadataService complianceMetadataService;
-    
-    @Autowired(required = false)
-    private IEventPublisher eventPublisher;
-
-    private static final String TOPIC_PAYMENT_EVENTS = "moneyops.payment.events";
-    private static final String TOPIC_EXPENSE_EVENTS = "moneyops.expense.events";
+    private final OutboxService outboxService;
 
     public List<TransactionDto> getAllTransactions(String orgId) {
         if (orgId == null || orgId.isBlank()) {
@@ -224,25 +218,28 @@ public class TransactionService {
     }
 
     private void publishTransactionEvent(Transaction transaction, String eventType, String message) {
-        if (eventPublisher != null) {
-            try {
-                String topic = transaction.getType() == TransactionType.INCOME ? TOPIC_PAYMENT_EVENTS : TOPIC_EXPENSE_EVENTS;
-                String payload = String.format(
-                    "{\"eventType\":\"%s\",\"transactionId\":\"%s\",\"orgId\":\"%s\",\"amount\":%s,\"type\":\"%s\",\"category\":\"%s\",\"description\":\"%s\",\"timestamp\":%d}",
-                    eventType,
-                    transaction.getId(),
-                    transaction.getOrgId(),
-                    transaction.getAmount(),
-                    transaction.getType().name(),
-                    transaction.getCategory() != null ? transaction.getCategory() : "",
-                    transaction.getDescription() != null ? transaction.getDescription().replace("\"", "'") : "",
-                    System.currentTimeMillis()
-                );
-                DomainEvent event = new DomainEvent(topic, transaction.getId(), payload);
-                eventPublisher.publish(event);
-            } catch (Exception e) {
-                log.warn("Failed to publish transaction event", e);
-            }
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("eventType", eventType);
+            payload.put("transactionId", transaction.getId());
+            payload.put("orgId", transaction.getOrgId());
+            payload.put("amount", transaction.getAmount());
+            payload.put("type", transaction.getType().name());
+            payload.put("category", transaction.getCategory() != null ? transaction.getCategory() : "");
+            payload.put("description", transaction.getDescription() != null ? transaction.getDescription() : "");
+            payload.put("message", message);
+            payload.put("timestamp", System.currentTimeMillis());
+
+            outboxService.writeEvent(
+                "TRANSACTION",
+                transaction.getId(),
+                eventType,
+                payload,
+                transaction.getOrgId()
+            );
+        } catch (Exception e) {
+            log.error("Failed to write transaction event to outbox: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to write transaction event to outbox", e);
         }
     }
 

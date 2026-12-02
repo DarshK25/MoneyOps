@@ -66,6 +66,9 @@ public class InvoiceServiceTest {
     @Mock
     private RedisQueueConfig queueConfig;
 
+    @Mock
+    private com.moneyops.events.outbox.OutboxService outboxService;
+
     @InjectMocks
     private InvoiceService invoiceService;
 
