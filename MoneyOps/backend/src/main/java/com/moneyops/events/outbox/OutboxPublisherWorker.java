@@ -11,7 +11,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Background worker that polls the outbox table and publishes events to Kafka.
@@ -77,7 +79,7 @@ public class OutboxPublisherWorker {
     protected void publishEvent(OutboxEntity event) {
         String topic = getTopicForAggregateType(event.getAggregateType());
         String key = event.getAggregateId().toString();
-        String payload = serializePayload(event.getPayload());
+        String payload = serializeEnvelope(event);
 
         try {
             // Publish to Kafka synchronously with 5-second timeout
@@ -124,13 +126,22 @@ public class OutboxPublisherWorker {
     }
 
     /**
-     * Serialize payload to JSON string.
+     * Serialize the outbox row into the consumer wire envelope. The envelope
+     * carries the outbox id as a stable eventId so consumers can deduplicate.
      */
-    private String serializePayload(Object payload) {
+    private String serializeEnvelope(OutboxEntity event) {
         try {
-            return objectMapper.writeValueAsString(payload);
+            Map<String, Object> envelope = new LinkedHashMap<>();
+            envelope.put("eventId", event.getId().toString());
+            envelope.put("aggregateType", event.getAggregateType());
+            envelope.put("aggregateId", event.getAggregateId().toString());
+            envelope.put("eventType", event.getEventType());
+            envelope.put("orgId", event.getOrgId().toString());
+            envelope.put("occurredAt", event.getCreatedAt() != null ? event.getCreatedAt().toString() : null);
+            envelope.put("payload", event.getPayload());
+            return objectMapper.writeValueAsString(envelope);
         } catch (JsonProcessingException e) {
-            log.error("Failed to serialize outbox payload: {}", e.getMessage());
+            log.error("Failed to serialize outbox envelope: {}", e.getMessage());
             return "{}";
         }
     }

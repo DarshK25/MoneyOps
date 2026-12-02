@@ -15,6 +15,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.*;
+import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -74,9 +78,27 @@ public class KafkaConfig {
     }
 
     @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory() {
+    public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory(
+            KafkaTemplate<String, String> kafkaTemplate
+    ) {
         ConcurrentKafkaListenerContainerFactory<String, String> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory());
+
+        // Commit each offset only after the listener returns successfully.
+        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+
+        // Retry 1s, 2s, 4s; then forward the record to <topic>.DLT.
+        ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(3);
+        backOff.setInitialInterval(1_000L);
+        backOff.setMultiplier(2.0);
+        backOff.setMaxInterval(4_000L);
+
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler(
+                new DeadLetterPublishingRecoverer(kafkaTemplate), backOff);
+        // Malformed events / missing tenant can never succeed on retry.
+        errorHandler.addNotRetryableExceptions(IllegalArgumentException.class);
+        factory.setCommonErrorHandler(errorHandler);
+
         return factory;
     }
 
@@ -114,6 +136,46 @@ public class KafkaConfig {
     @Bean
     public NewTopic clientEventsTopic() {
         return TopicBuilder.name("moneyops.client.events")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic transactionEventsTopic() {
+        return TopicBuilder.name("moneyops.transaction.events")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic invoiceEventsDltTopic() {
+        return TopicBuilder.name("moneyops.invoice.events.DLT")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic paymentEventsDltTopic() {
+        return TopicBuilder.name("moneyops.payment.events.DLT")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic clientEventsDltTopic() {
+        return TopicBuilder.name("moneyops.client.events.DLT")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic transactionEventsDltTopic() {
+        return TopicBuilder.name("moneyops.transaction.events.DLT")
                 .partitions(3)
                 .replicas(1)
                 .build();

@@ -162,7 +162,7 @@ All financial mutation services (InvoiceService, TransactionService, ClientServi
 ## GAP-003: Missing Kafka Consumers (4 of 5)
 **Category:** P0 - Event-Driven Architecture Completeness
 **Original Finding:** Only 1/5 Kafka consumers found (NotificationConsumer), 4 missing (Resume Claim Audit #15, Architecture Inventory Gap)
-**Current Status:** ❌ NOT STARTED (only NotificationConsumer exists)
+**Current Status:** ✅ COMPLETE (2026-12-02) — added `InvoiceConsumer`, `PaymentConsumer`, `ClientConsumer`, `TransactionConsumer` (distinct consumer groups, so NotificationConsumer still receives the same topics). Shared `AbstractDomainEventConsumer` does envelope parsing, org scoping, dedupe, metrics and correlation logging. `processed_events` ledger (V9) + `EventIdempotencyService` make duplicate deliveries safe; `KafkaConfig` now sets per-record acks, 1s/2s/4s exponential retry (3 attempts) and `DeadLetterPublishingRecoverer` to `<topic>.DLT`; outbox now publishes a stable `eventId` envelope. Unit tests cover handling, dedupe, missing-org and malformed-message paths.
 **Business/Technical Risk:**
 - **HIGH:** Domain events published but not consumed → lost business logic
 - No async processing for invoice workflows, payment workflows, client workflows
