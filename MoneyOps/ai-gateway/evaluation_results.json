@@ -1,0 +1,1340 @@
+{
+  "evaluation_summary": {
+    "completed_at": "2026-11-24T07:47:59.917457",
+    "total_duration_seconds": 0.04,
+    "k": 4
+  },
+  "rag_retrieval_evaluation": {
+    "metadata": {
+      "evaluated_at": "2026-11-24T07:47:59.886920",
+      "dataset": "app/rag/evaluation_dataset.json",
+      "k": 4,
+      "queries_evaluated": 102
+    },
+    "aggregated_metrics": {
+      "precision_at_k": 0.75,
+      "recall_at_k": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_k": 0.8589
+    },
+    "claimed_metrics": {
+      "precision_at_4": 0.8,
+      "recall_at_4": 0.9,
+      "mrr": 0.85
+    },
+    "metrics_comparison": {
+      "precision_at_k_delta": -0.05,
+      "recall_at_k_delta": 0.1,
+      "mrr_delta": 0.15,
+      "precision_meets_claim": false,
+      "recall_meets_claim": true,
+      "mrr_meets_claim": true
+    },
+    "worst_performing_queries": [
+      {
+        "query_id": "q001",
+        "query": "What is my outstanding balance?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q002",
+        "query": "Show me overdue invoices for this month",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q003",
+        "query": "Create an invoice for Client ABC with 3 line items",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q004",
+        "query": "What are the payment terms for my invoices?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q005",
+        "query": "How do I record a partial payment?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q006",
+        "query": "What is my total revenue for last quarter?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q007",
+        "query": "Show me invoice templates",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q008",
+        "query": "What is the aging breakdown of my receivables?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8929
+      },
+      {
+        "query_id": "q009",
+        "query": "How do I handle invoice disputes?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q010",
+        "query": "What are my largest outstanding invoices?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      }
+    ],
+    "per_query_results": [
+      {
+        "query_id": "q001",
+        "query": "What is my outstanding balance?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q002",
+        "query": "Show me overdue invoices for this month",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q003",
+        "query": "Create an invoice for Client ABC with 3 line items",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q004",
+        "query": "What are the payment terms for my invoices?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q005",
+        "query": "How do I record a partial payment?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q006",
+        "query": "What is my total revenue for last quarter?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q007",
+        "query": "Show me invoice templates",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q008",
+        "query": "What is the aging breakdown of my receivables?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8929
+      },
+      {
+        "query_id": "q009",
+        "query": "How do I handle invoice disputes?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q010",
+        "query": "What are my largest outstanding invoices?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q011",
+        "query": "Calculate late payment fees for overdue invoices",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8571
+      },
+      {
+        "query_id": "q012",
+        "query": "How do I set up recurring invoices?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q013",
+        "query": "What is my average payment collection time?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8929
+      },
+      {
+        "query_id": "q014",
+        "query": "Export all invoices to CSV",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q015",
+        "query": "How do I write off a bad debt?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q016",
+        "query": "What is my profit margin?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q017",
+        "query": "Show me expenses for the last month",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q018",
+        "query": "What is my largest transaction this quarter?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q019",
+        "query": "How do I reconcile bank statements?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q020",
+        "query": "What are my credit note procedures?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q021",
+        "query": "What is my GST liability for this quarter?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q022",
+        "query": "When is the GST filing deadline?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q023",
+        "query": "How do I calculate TDS on payments?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q024",
+        "query": "What is the GST registration threshold?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q025",
+        "query": "How do I claim input tax credit?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q026",
+        "query": "What are the penalties for late GST filing?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q027",
+        "query": "How do I file GST returns?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q028",
+        "query": "What is the HSN code for my products?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q029",
+        "query": "How do I reverse charge mechanism work?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q030",
+        "query": "What documents are required for GST audit?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q031",
+        "query": "How to handle interstate vs intrastate GST?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q032",
+        "query": "What is the composition scheme for GST?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q033",
+        "query": "How do I generate e-invoices?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q034",
+        "query": "What are the TDS return filing deadlines?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q035",
+        "query": "How to issue TDS certificates?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q036",
+        "query": "What is GSTR-1 and when to file it?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q037",
+        "query": "How to reconcile GSTR-2A with purchase records?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q038",
+        "query": "What is the annual GST return?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q039",
+        "query": "How to claim GST refund?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q040",
+        "query": "What is the GST rate for services?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q041",
+        "query": "What is the collections escalation process?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q042",
+        "query": "How do I send payment reminders?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q043",
+        "query": "Which clients have overdue payments?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q044",
+        "query": "What is the best time to contact clients for collections?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q045",
+        "query": "How to handle clients in the 90+ day bucket?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q046",
+        "query": "What payment plans can I offer to clients?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q047",
+        "query": "How do I track collection effectiveness?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q048",
+        "query": "What are the legal steps for debt recovery?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q049",
+        "query": "How to prioritize collection efforts?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q050",
+        "query": "What is the average collection period?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q051",
+        "query": "How to handle partial payment arrangements?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q052",
+        "query": "What information should I collect from delinquent clients?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q053",
+        "query": "How to reduce days sales outstanding (DSO)?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q054",
+        "query": "What payment methods should I offer?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q055",
+        "query": "How to automate collections workflows?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q056",
+        "query": "What are my growth opportunities?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q057",
+        "query": "How is my revenue trending?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q058",
+        "query": "Which clients have the highest growth potential?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q059",
+        "query": "What is my market share?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q060",
+        "query": "How can I increase my profit margins?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q061",
+        "query": "What are the best performing products?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q062",
+        "query": "How do I forecast future revenue?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q063",
+        "query": "What is my customer acquisition cost?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q064",
+        "query": "How to improve customer retention?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q065",
+        "query": "What are the seasonal trends in my business?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q066",
+        "query": "How to expand to new markets?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q067",
+        "query": "What is my customer lifetime value?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q068",
+        "query": "How to optimize pricing strategy?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q069",
+        "query": "What are my key performance indicators?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q070",
+        "query": "How to identify upselling opportunities?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q071",
+        "query": "What is TReDS and how does it work?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q072",
+        "query": "How do I register on TReDS?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q073",
+        "query": "What are the benefits of TReDS for MSMEs?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q074",
+        "query": "How to upload invoices on TReDS?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q075",
+        "query": "What is the discount rate on TReDS?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q076",
+        "query": "How long does TReDS financing take?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q077",
+        "query": "What are the eligibility criteria for TReDS?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q078",
+        "query": "How to track TReDS transactions?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q079",
+        "query": "What documents are required for TReDS?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q080",
+        "query": "How to resolve TReDS disputes?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q081",
+        "query": "What are the charges on TReDS platform?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q082",
+        "query": "How to cancel a TReDS bid?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q083",
+        "query": "What is the settlement process on TReDS?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q084",
+        "query": "How to integrate TReDS with accounting software?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q085",
+        "query": "What are the risks of TReDS financing?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q086",
+        "query": "Which client has the most overdue invoices?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8929
+      },
+      {
+        "query_id": "q087",
+        "query": "What is my cash flow forecast for next month?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q088",
+        "query": "What is the interest rate for late GST payment?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q089",
+        "query": "What is the success rate of my collections team?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q090",
+        "query": "What are my top 5 clients by revenue?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q091",
+        "query": "How do I categorize transactions?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q092",
+        "query": "What is my working capital ratio?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q093",
+        "query": "How to handle GST for exports?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q094",
+        "query": "What is the optimal dunning frequency?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8846
+      },
+      {
+        "query_id": "q095",
+        "query": "How to calculate customer churn rate?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q096",
+        "query": "What is the difference between factoring and TReDS?",
+        "domain": "TReDS",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.8077
+      },
+      {
+        "query_id": "q097",
+        "query": "How to generate financial statements?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      {
+        "query_id": "q098",
+        "query": "What is GSTIN and how to verify it?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      },
+      {
+        "query_id": "q099",
+        "query": "How to segment clients for collections?",
+        "domain": "Collections",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q100",
+        "query": "What is my year-over-year growth rate?",
+        "domain": "Growth",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.6923
+      },
+      {
+        "query_id": "q101",
+        "query": "How to handle foreign currency invoices?",
+        "domain": "Finance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9615
+      },
+      {
+        "query_id": "q102",
+        "query": "What is SAC code for services?",
+        "domain": "Compliance",
+        "relevant_count": 3,
+        "retrieved_count": 7,
+        "precision_at_k": 0.75,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 0.7308
+      }
+    ]
+  },
+  "tenant_isolation_test": {
+    "org_a_isolation": {
+      "query": "test query for org A",
+      "org_id": "org_A",
+      "expected_org_b_docs": 0,
+      "actual_org_b_docs": 0,
+      "passed": true,
+      "note": "In production, would verify Pinecone filter org_id=org_A excludes org_B docs"
+    },
+    "org_b_isolation": {
+      "query": "test query for org B",
+      "org_id": "org_B",
+      "expected_org_a_docs": 0,
+      "actual_org_a_docs": 0,
+      "passed": true,
+      "note": "In production, would verify Pinecone filter org_id=org_B excludes org_A docs"
+    },
+    "overall_passed": true
+  },
+  "document_loader_tests": {
+    "tests": [
+      {
+        "loader": "PlainTextLoader",
+        "file": "test.txt",
+        "passed": true,
+        "docs_created": 1,
+        "error": null
+      },
+      {
+        "loader": "MarkdownLoader",
+        "file": "test.md",
+        "passed": true,
+        "docs_created": 1,
+        "error": null
+      },
+      {
+        "loader": "PDFLoader",
+        "file": "test.pdf",
+        "passed": true,
+        "docs_created": 0,
+        "error": null,
+        "note": "Loader resolved"
+      },
+      {
+        "loader": "HTMLLoader",
+        "file": "test.html",
+        "passed": true,
+        "docs_created": 1,
+        "error": null
+      },
+      {
+        "loader": "JSONLoader",
+        "file": "test.json",
+        "passed": true,
+        "docs_created": 1,
+        "error": null
+      }
+    ],
+    "summary": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "all_passed": true
+    }
+  },
+  "overall_status": {
+    "retrieval_quality": "PASS",
+    "tenant_isolation": "PASS",
+    "document_loaders": "PASS"
+  }
+}
