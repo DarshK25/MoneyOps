@@ -85,7 +85,7 @@ class OverviewReportServiceTest {
         client.setId("client-1");
         client.setOrgId("org-1");
         client.setName("Acme Corp");
-        client.setCreatedAt(LocalDateTime.now().minusDays(2));
+        client.setCreatedAt(LocalDateTime.now());
 
         BusinessOrganization organization = new BusinessOrganization();
         organization.setId("org-1");

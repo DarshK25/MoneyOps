@@ -61,6 +61,7 @@ public class SecurityConfig {
                 "/swagger-ui/**",
                 "/v3/api-docs/**",
                 "/actuator/health",
+                "/actuator/health/**",
                 "/actuator/ready"
             ).permitAll()
             // Onboarding needs token (JWT from register/login)

@@ -1,6 +1,7 @@
 package com.moneyops.config;
 
 import io.micrometer.tracing.Tracer;
+import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.propagation.ContextPropagators;
@@ -53,10 +54,16 @@ public class OpenTelemetryConfig {
                 .setSampler(Sampler.traceIdRatioBased(samplingProbability))
                 .build();
 
-        // Build OpenTelemetry instance with W3C Trace Context propagation
-        return OpenTelemetrySdk.builder()
-                .setTracerProvider(sdkTracerProvider)
-                .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
-                .buildAndRegisterGlobal();
+        // Build OpenTelemetry instance with W3C Trace Context propagation.
+        // OpenTelemetry can only be registered once per JVM; in test suites that load
+        // multiple Spring contexts, reuse the already-registered global instance.
+        try {
+            return OpenTelemetrySdk.builder()
+                    .setTracerProvider(sdkTracerProvider)
+                    .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+                    .buildAndRegisterGlobal();
+        } catch (IllegalStateException alreadyRegistered) {
+            return GlobalOpenTelemetry.get();
+        }
     }
 }

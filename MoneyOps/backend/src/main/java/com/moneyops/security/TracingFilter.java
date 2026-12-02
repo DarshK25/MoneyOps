@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.annotation.Order;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
@@ -22,8 +23,8 @@ public class TracingFilter extends OncePerRequestFilter {
 
     private final Tracer tracer;
 
-    public TracingFilter(Tracer tracer) {
-        this.tracer = tracer;
+    public TracingFilter(ObjectProvider<Tracer> tracerProvider) {
+        this.tracer = tracerProvider.getIfAvailable();
     }
 
     @Override
@@ -33,8 +34,8 @@ public class TracingFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
         try {
-            // Extract trace ID from current span
-            var currentSpan = tracer.currentSpan();
+            // Extract trace ID from current span (tracer is null in slice tests)
+            var currentSpan = tracer != null ? tracer.currentSpan() : null;
             if (currentSpan != null && currentSpan.context() != null) {
                 String traceId = currentSpan.context().traceId();
                 String spanId = currentSpan.context().spanId();

@@ -33,7 +33,7 @@ class TracingIntegrationTest {
     @Test
     void testTraceIdInResponseHeaders() {
         // Make a request to any public endpoint
-        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
+        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health/liveness", String.class);
         
         // Verify response contains trace ID header
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -55,7 +55,7 @@ class TracingIntegrationTest {
         
         // Make request with propagated trace context
         ResponseEntity<String> response = restTemplate.exchange(
-            "/actuator/health",
+            "/actuator/health/liveness",
             HttpMethod.GET,
             entity,
             String.class
@@ -76,7 +76,7 @@ class TracingIntegrationTest {
         var spanBefore = tracer.currentSpan();
         
         // Make request
-        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
+        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health/liveness", String.class);
         
         // Verify request succeeded
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
