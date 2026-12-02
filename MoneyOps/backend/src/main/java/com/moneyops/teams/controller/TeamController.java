@@ -7,6 +7,7 @@ import com.moneyops.teams.dto.TeamMemberDTO;
 import com.moneyops.teams.service.TeamService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,11 +40,13 @@ public class TeamController {
         return ResponseEntity.ok(ApiResponse.success(teamService.getOrganization()));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @PostMapping("/invite")
     public ResponseEntity<ApiResponse<InviteDTO>> inviteMember(@RequestBody InviteDTO inviteDTO) {
         return ResponseEntity.ok(ApiResponse.success("Invite sent successfully", teamService.inviteMember(inviteDTO)));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @PutMapping("/members/{userId}/role")
     public ResponseEntity<ApiResponse<TeamMemberDTO>> updateMemberRole(
             @PathVariable String userId,
@@ -55,6 +58,7 @@ public class TeamController {
         ));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @DeleteMapping("/members/{userId}")
     public ResponseEntity<ApiResponse<Void>> removeMember(@PathVariable String userId) {
         teamService.removeMember(userId);

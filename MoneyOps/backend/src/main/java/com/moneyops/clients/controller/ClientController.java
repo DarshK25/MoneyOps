@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -40,6 +41,7 @@ public class ClientController {
         return ResponseEntity.ok(client);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PostMapping
     public ResponseEntity<ClientDto> createClient(
             @RequestBody ClientDto dto, 
@@ -57,6 +59,7 @@ public class ClientController {
         return ResponseEntity.ok(created);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PutMapping("/{id}")
     public ResponseEntity<ClientDto> updateClient(
             @PathVariable String id, 
@@ -69,6 +72,7 @@ public class ClientController {
         return ResponseEntity.ok(updated);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','SERVICE')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteClient(
             @PathVariable String id, 

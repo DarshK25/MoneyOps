@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -36,14 +37,19 @@ import com.moneyops.auth.security.JwtFilter;
 import com.moneyops.auth.security.OAuth2SuccessHandler;
 import com.moneyops.auth.security.ServiceTokenFilter;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.moneyops.auth.security.JwtProvider;
+import com.moneyops.auth.config.SecurityConfig;
+import com.moneyops.idempotency.service.IdempotencyService;
+import org.springframework.context.annotation.Import;
 
 @WebMvcTest(InvoiceController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@WithMockUser
+@Import(SecurityConfig.class)
+@WithMockUser(roles = "OWNER")
 public class InvoiceControllerTest {
 
     @Autowired
@@ -66,6 +72,9 @@ public class InvoiceControllerTest {
 
     @MockBean
     private JwtFilter jwtFilter;
+
+    @MockBean
+    private IdempotencyService idempotencyService;
 
     @MockBean
     private org.springframework.security.core.userdetails.UserDetailsService userDetailsService;
@@ -113,6 +122,30 @@ public class InvoiceControllerTest {
                 .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.invoiceNumber").value("INV-001"));
+    }
+
+    @Test
+    @WithMockUser(roles = "VIEWER")
+    public void testViewerCannotCreateInvoice() throws Exception {
+        InvoiceDto dto = new InvoiceDto();
+        dto.setInvoiceNumber("INV-001");
+
+        mockMvc.perform(post("/api/invoices")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(result -> assertTrue(
+                        result.getResolvedException() instanceof AccessDeniedException,
+                        "expected AccessDeniedException but got " + result.getResolvedException()));
+    }
+
+    @Test
+    @WithMockUser(roles = "STAFF")
+    public void testStaffCannotDeleteInvoice() throws Exception {
+        mockMvc.perform(delete("/api/invoices/{id}", UUID.randomUUID().toString()))
+                .andExpect(result -> assertTrue(
+                        result.getResolvedException() instanceof AccessDeniedException,
+                        "expected AccessDeniedException but got " + result.getResolvedException()));
     }
 
     @Test

@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -24,6 +25,7 @@ public class TransactionController {
 
     private final TransactionService transactionService;
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PostMapping
     public ResponseEntity<TransactionDto> createTransaction(@RequestBody TransactionDto dto) {
         String orgId = OrgContext.getOrgId();
@@ -34,6 +36,7 @@ public class TransactionController {
         return ResponseEntity.ok(created);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PutMapping("/{id}")
     public ResponseEntity<TransactionDto> updateTransaction(@PathVariable String id,
                                                             @RequestBody TransactionDto dto) {
@@ -66,6 +69,7 @@ public class TransactionController {
         return ResponseEntity.ok(transaction);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','SERVICE')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteTransaction(@PathVariable String id) {
         String orgId = OrgContext.getOrgId();

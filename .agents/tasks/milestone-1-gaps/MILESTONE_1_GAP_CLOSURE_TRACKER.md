@@ -95,7 +95,7 @@ All financial mutation services (InvoiceService, TransactionService, ClientServi
 ## GAP-002: Application-Level Idempotency Framework
 **Category:** P0 - Financial Mutation Safety
 **Original Finding:** "Full idempotency framework" claim NOT IMPLEMENTED (Resume Claim Audit #18, Milestone Report Critical Gap #2)
-**Current Status:** ❌ NOT STARTED (Kafka producer idempotence exists but not application-level)
+**Current Status:** ✅ COMPLETE (2026-12-02) — `IdempotencyFilter` + `IdempotencyService` + `idempotency_keys` table (V8); scoped by org/user/method/path/key, SHA-256 request hash, 409 on payload mismatch, response replay with `Idempotent-Replayed: true`, hourly cleanup job. Verified live: duplicate POST replayed, mismatched payload → 409. Unit tests in `IdempotencyServiceTest`.
 **Business/Technical Risk:**
 - **CRITICAL:** Duplicate financial mutations on retry (double invoicing, double payments)
 - User retries → duplicate database writes
@@ -761,7 +761,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-011: Security - RBAC/Permissions
 **Category:** P0 - Enterprise Security
 **Original Finding:** RBAC/Permissions MISSING (Feature Matrix ❌, Architecture Inventory Gap)
-**Current Status:** ❌ NOT STARTED (authentication exists, no authorization beyond org-scoped queries)
+**Current Status:** ✅ COMPLETE (2026-12-02) — `@EnableMethodSecurity` + `@PreAuthorize` on sensitive mutations. Matrix: OWNER/ADMIN manage team, users, org settings; OWNER/ADMIN/MANAGER delete + send/mark-paid/payments; +STAFF create/update invoices, clients, transactions; VIEWER read-only; SERVICE allowed on financial mutations. Verified live (OWNER unaffected) and unit-tested (`InvoiceControllerTest` denies VIEWER create / STAFF delete).
 **Business/Technical Risk:**
 - **HIGH:** No fine-grained access control
 - All users in org have same permissions (admin = regular user)

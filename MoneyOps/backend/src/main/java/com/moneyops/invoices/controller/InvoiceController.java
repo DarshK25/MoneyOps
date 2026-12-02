@@ -12,6 +12,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,6 +24,7 @@ public class InvoiceController {
 
     private final InvoiceService invoiceService;
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PostMapping
     public ResponseEntity<InvoiceDto> createInvoice(@RequestBody InvoiceDto dto) {
         String orgId = OrgContext.getOrgId();
@@ -34,12 +36,14 @@ public class InvoiceController {
         return ResponseEntity.ok(created);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PostMapping("/preview")
     public ResponseEntity<InvoiceDto> previewInvoice(@RequestBody InvoiceDto dto) {
         invoiceService.validateAndCalculate(dto);
         return ResponseEntity.ok(dto);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PutMapping("/{id}")
     public ResponseEntity<InvoiceDto> updateInvoice(@PathVariable String id, @RequestBody InvoiceDto dto) {
         String orgId = OrgContext.getOrgId();
@@ -68,6 +72,7 @@ public class InvoiceController {
         return ResponseEntity.ok(invoice);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','SERVICE')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteInvoice(@PathVariable String id) {
         String orgId = OrgContext.getOrgId();
@@ -75,6 +80,7 @@ public class InvoiceController {
         return ResponseEntity.noContent().build();
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','SERVICE')")
     @PatchMapping("/{id}/send")
     public ResponseEntity<InvoiceDto> sendInvoice(@PathVariable String id) {
         String orgId = OrgContext.getOrgId();
@@ -82,6 +88,7 @@ public class InvoiceController {
         return ResponseEntity.ok(sent);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','SERVICE')")
     @PostMapping("/{id}/send-followup")
     public ResponseEntity<com.moneyops.shared.dto.ApiResponse<Void>> sendFollowUp(@PathVariable String id) {
         String orgId = OrgContext.getOrgId();
@@ -89,6 +96,7 @@ public class InvoiceController {
         return ResponseEntity.ok(com.moneyops.shared.dto.ApiResponse.success("Follow-up email sent", null));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','SERVICE')")
     @PatchMapping("/{id}/mark-paid")
     public ResponseEntity<InvoiceDto> markPaid(@PathVariable String id) {
         String orgId = OrgContext.getOrgId();
@@ -129,6 +137,7 @@ public class InvoiceController {
         return ResponseEntity.ok(invoiceService.getInvoicePayments(id, orgId));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','SERVICE')")
     @PostMapping("/{id}/payment")
     public ResponseEntity<com.moneyops.shared.dto.ApiResponse<com.moneyops.transactions.dto.TransactionDto>> recordPayment(
             @PathVariable String id,

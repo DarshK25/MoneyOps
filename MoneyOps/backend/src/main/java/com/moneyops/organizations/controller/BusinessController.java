@@ -10,6 +10,7 @@ import com.moneyops.shared.utils.OrgContext;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -34,6 +35,7 @@ public class BusinessController {
         return ResponseEntity.ok(ApiResponse.success(created));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<BusinessOrganizationDto>> updateOrganization(@PathVariable String id,
                                                                         @RequestBody BusinessOrganizationDto dto,
@@ -42,6 +44,7 @@ public class BusinessController {
         return ResponseEntity.ok(ApiResponse.success(updated));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<BusinessOrganizationDto>> partialUpdateOrganization(@PathVariable String id,
                                                                                @RequestBody BusinessOrganizationDto dto,
@@ -69,6 +72,7 @@ public class BusinessController {
         return ResponseEntity.ok(ApiResponse.success(orgs));
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteOrganization(@PathVariable String id,
                                                    @Valid @RequestBody DeleteAccountRequest request,

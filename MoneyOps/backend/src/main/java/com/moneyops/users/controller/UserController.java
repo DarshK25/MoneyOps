@@ -9,6 +9,7 @@ import com.moneyops.users.service.UserService;
 import com.moneyops.shared.utils.OrgContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -58,18 +59,21 @@ public class UserController {
         return ResponseEntity.ok(user);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @PostMapping
     public ResponseEntity<UserDto> createUser(@RequestBody UserDto dto, @RequestHeader("X-Org-Id") String orgId, @RequestHeader("X-User-Id") String createdBy) {
         UserDto created = userService.createUser(dto, orgId, createdBy);
         return ResponseEntity.ok(created);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @PutMapping("/{id}")
     public ResponseEntity<UserDto> updateUser(@PathVariable String id, @RequestBody UserDto dto, @RequestHeader("X-Org-Id") String orgId, @RequestHeader("X-User-Id") String updatedBy) {
         UserDto updated = userService.updateUser(id, dto, orgId, updatedBy);
         return ResponseEntity.ok(updated);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteUser(@PathVariable String id, @RequestHeader("X-Org-Id") String orgId) {
         userService.deleteUser(id, orgId);
@@ -82,6 +86,7 @@ public class UserController {
         return ResponseEntity.ok(users);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
     @PostMapping("/invite")
     public ResponseEntity<Void> createInvite(@RequestBody CreateInviteRequest request, @RequestHeader("X-Org-Id") String orgId, @RequestHeader("X-User-Id") String createdBy) {
         userService.createInvite(request, orgId, createdBy);
