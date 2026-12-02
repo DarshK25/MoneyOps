@@ -4,7 +4,8 @@ import { Building2, Users, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { api } from "@/lib/api";
-import { useUser } from "@/contexts/AuthContext";
+import { useAuth, useUser } from "@/contexts/AuthContext";
+import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 
 import { BusinessInfoStep } from "@/components/onboarding/BusinessInfoStep";
 import { RegulatoryInfoStep } from "@/components/onboarding/RegulatoryInfoStep";
@@ -20,6 +21,8 @@ const STEP_SEQUENCES = {
 export default function OnboardingPage() {
     const navigate = useNavigate();
     const { user } = useUser();
+    const { refreshUser } = useAuth();
+    const { refetch: refetchOnboarding } = useOnboardingStatus();
     const [mode, setMode] = useState("choose");
     const [currentStep, setCurrentStep] = useState("welcome");
     const [formData, setFormData] = useState({});
@@ -68,8 +71,12 @@ export default function OnboardingPage() {
                 ? "/api/onboarding/create-business"
                 : "/api/onboarding/join-business";
             await api.post(endpoint, payload);
-            toast.success("Onboarding completed! Redirecting to dashboard…");
-            setTimeout(() => { navigate("/dashboard", { replace: true }); }, 1500);
+            // Persist the new org on the user and refresh onboarding state so
+            // ProtectedRoute does not bounce the user straight back here.
+            await refreshUser();
+            await refetchOnboarding();
+            toast.success("Onboarding completed! Redirecting to dashboard.");
+            setTimeout(() => { navigate("/dashboard", { replace: true }); }, 800);
         } catch (error) {
             console.error("Onboarding error:", error);
             toast.error(error.message || "Failed to complete onboarding");

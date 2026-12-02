@@ -82,6 +82,11 @@ public class OnboardingService {
         org.setId(UUID.randomUUID().toString());
         org.setLegalName(req.getLegalName());
         org.setTradingName(req.getTradingName());
+        // organizations.name is NOT NULL; derive it from the business name.
+        String orgName = (req.getLegalName() != null && !req.getLegalName().isBlank())
+                ? req.getLegalName()
+                : req.getTradingName();
+        org.setName(orgName);
         org.setBusinessType(req.getBusinessType());
         org.setIndustry(req.getIndustry());
         if (req.getRegistrationDate() != null && !req.getRegistrationDate().isEmpty()) {
@@ -129,10 +134,13 @@ public class OnboardingService {
             org.setSettings("{}");
         }
 
-        org.setCreatedAt(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        org.setCreatedAt(now);
+        org.setUpdatedAt(now);
 
         UserEntity user = getOrCreateUser(req);
         org.setCreatedBy(user.getId());
+        org.setUpdatedBy(user.getId());
 
         OrganizationEntity savedOrg = orgJpaRepository.save(org);
         user.setOrgId(savedOrg.getId());

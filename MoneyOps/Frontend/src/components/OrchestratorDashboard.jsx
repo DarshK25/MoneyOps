@@ -264,7 +264,7 @@ export function OrchestratorDashboard({ businessId = 1 }) {
         api.get(`/api/memory/${internalOrgId}`, { limit: 60 }).catch(() => []),
       ]);
 
-      setOrgProfile(orgRes?.data || orgRes || null);
+      setOrgProfile(orgRes?.data?.data ?? orgRes?.data ?? orgRes ?? null);
       setClients(normalizeCollection(clientsRes));
       setInvoices(normalizeCollection(invoicesRes));
       setTransactions(normalizeCollection(transactionsRes));

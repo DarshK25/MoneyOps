@@ -79,7 +79,8 @@ export default function AnalyticsPage() {
         if (!userId) return;
         try {
             const result = await api.get("/api/org/my");
-            setOrgName(result.data?.legalName || "Your Business");
+            const org = result.data?.data ?? result.data;
+            setOrgName(org?.legalName || org?.name || "Your Business");
         } catch (err) {
             console.error("Failed to fetch org name", err);
         }

@@ -84,7 +84,8 @@ export function AppSidebar(props) {
       try {
         try {
           const result = await api.get("/api/org/my");
-          setOrgName(result.data?.legalName || "MoneyOps");
+          const org = result.data?.data ?? result.data;
+          setOrgName(org?.legalName || org?.name || "MoneyOps");
         } catch {}; // ignore errors
       } catch (err) {
         console.error("Failed to fetch org name", err);

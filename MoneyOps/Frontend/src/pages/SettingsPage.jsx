@@ -149,7 +149,7 @@ export default function SettingsPage() {
             if (!userId) return;
             try {
                 const result = await api.get("/api/org/my");
-                const data = result.data;
+                const data = result.data?.data ?? result.data;
                 if (!data) return;
 
                 setBusiness({

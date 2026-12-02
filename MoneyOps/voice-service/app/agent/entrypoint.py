@@ -898,8 +898,15 @@ def main():
         logger.warning("health_port_override_ignored", configured=settings.PORT)
 
     # Bind /health before cli.run_app so probes hit 8003 even with zero rooms/traffic.
+    async def _serve_health_forever():
+        runner = await _run_health_server()
+        if runner is not None:
+            # Keep the event loop (and therefore the bound socket) alive; otherwise
+            # asyncio.run() closes the loop and releases port 8003 immediately.
+            await asyncio.Event().wait()
+
     thread = threading.Thread(
-        target=lambda: asyncio.run(_run_health_server()),
+        target=lambda: asyncio.run(_serve_health_forever()),
         name="voice-health-server",
         daemon=True,
     )

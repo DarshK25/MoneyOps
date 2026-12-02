@@ -133,7 +133,8 @@ export default function TransactionsPage() {
             const invs = Array.isArray(invoiceData) ? invoiceData : invoiceData?.data?.content || invoiceData?.content || invoiceData?.data || [];
             setInvoices(invs);
 
-            setOrgName(orgData?.data?.legalName || "MoneyOps Workspace");
+            const org = orgData?.data?.data ?? orgData?.data;
+            setOrgName(org?.legalName || org?.name || "MoneyOps Workspace");
         } catch (err) {
             console.error("Failed to fetch transactions", err);
             toast.error("Failed to load transactions");

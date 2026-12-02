@@ -62,6 +62,29 @@ export function AuthProvider({ children }) {
     setIsSignedIn(false);
   };
 
+  const refreshUser = async () => {
+    try {
+      const { data: body } = await api.get('/api/users/me');
+      const payload = body?.data || body;
+      const token = authClient.getToken();
+      if (!token || !payload?.id) return { success: false };
+      const formattedUser = {
+        id: payload.id,
+        email: payload.email,
+        fullName: payload.name || payload.fullName,
+        firstName: payload.firstName || payload.name?.split(' ')[0],
+        orgId: payload.orgId || null,
+        primaryEmailAddress: { emailAddress: payload.email }
+      };
+      authClient.setAuth(formattedUser, token);
+      setUser(formattedUser);
+      return { success: true, user: formattedUser };
+    } catch (error) {
+      console.error('Refresh user error:', error);
+      return { success: false, error: error.message };
+    }
+  };
+
   const getToken = async () => {
     return authClient.getToken();
   };
@@ -100,6 +123,7 @@ export function AuthProvider({ children }) {
         signIn,
         signUp,
         signOut,
+        refreshUser,
         getToken,
         setToken
       }}

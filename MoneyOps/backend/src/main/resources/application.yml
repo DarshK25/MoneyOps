@@ -118,6 +118,12 @@ management:
     tags:
       application: ${spring.application.name}
       service: backend
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
 
 # gRPC server (used by AI Gateway for high-performance internal communication)
 grpc:
@@ -135,15 +141,6 @@ jwt:
 logging:
   level:
     com.moneyops: DEBUG
-
-# OpenTelemetry Tracing
-management:
-  tracing:
-    sampling:
-      probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
-  otlp:
-    tracing:
-      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
 
 otel:
   service:
