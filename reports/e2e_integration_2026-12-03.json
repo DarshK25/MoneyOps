@@ -1,0 +1,59 @@
+{
+  "report": "MoneyOps Cross-Service Integration / E2E",
+  "generated_at": "2026-12-03T14:55:00Z",
+  "status": "PASS",
+  "tests_total": 24,
+  "tests_passed": 24,
+  "tests_failed": 0,
+  "duration_seconds": 54.9,
+  "gateway_run": {
+    "api_url": "http://localhost:8002",
+    "tests_total": 24,
+    "tests_passed": 24,
+    "duration_seconds": 92.76,
+    "junit_xml": "reports/e2e_integration_gateway_junit.xml"
+  },
+  "environment": {
+    "api_url": "http://localhost:8000",
+    "services": ["backend", "PostgreSQL (Neon)", "MongoDB Atlas"],
+    "mode": "black-box against live services",
+    "not_running": ["Kafka (KAFKA_ENABLED=false)", "Redis queue workers"]
+  },
+  "coverage": [
+    "login success and invalid password",
+    "JWT /users/me and invalid token rejection",
+    "client create, get, update, search",
+    "invoice create, get, preview totals",
+    "invoice pagination and client filter",
+    "second write on the same HTTP session (OrgContext regression)",
+    "partial payment recording, invoice balance, payment listing",
+    "cross-org client isolation",
+    "cross-org invoice isolation",
+    "idempotent invoice replay (Idempotent-Replayed)",
+    "idempotency conflict on changed payload",
+    "invoice cancellation and status verification"
+  ],
+  "regressions_found_and_fixed": [
+    {
+      "id": "session-org-context",
+      "issue": "After the first authenticated request, Spring session auth caused JwtFilter to early-return without repopulating OrgContext; subsequent writes failed with 'Organization context missing'.",
+      "fix": "JwtFilter now repopulates OrgContext from the authenticated principal when no bearer token is present."
+    },
+    {
+      "id": "cross-org-client-500",
+      "issue": "Fetching another org's client returned 500 because ClientService threw a generic RuntimeException.",
+      "fix": "ClientService.getClientById/updateClient/deleteClient now throw ResponseStatusException(404)."
+    }
+  ],
+  "not_covered": [
+    "Testcontainers isolated infrastructure (tests use the live local stack)",
+    "Kafka producer/consumer flows (local Kafka disabled)",
+    "Redis queue worker flows (email/notification workers)",
+    "gRPC AI Gateway -> backend contract tests",
+    "Voice/LiveKit end-to-end flow"
+  ],
+  "artifacts": [
+    "MoneyOps/tests/integration/test_cross_service.py",
+    "reports/e2e_integration_junit.xml"
+  ]
+}

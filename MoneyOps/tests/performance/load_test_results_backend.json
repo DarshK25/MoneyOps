@@ -1,0 +1,64 @@
+{
+  "base_url": "http://localhost:8000",
+  "concurrency": 10,
+  "duration_seconds": 16.57,
+  "requests": 101,
+  "rps": 6.09,
+  "error_rate_pct": 0.0,
+  "latency_ms": {
+    "mean": 1565.92,
+    "p50": 1392.09,
+    "p95": 2149.48,
+    "p99": 2468.44,
+    "max": 2654.63
+  },
+  "status_counts": {
+    "200": 101
+  },
+  "rate_limited_429": 0,
+  "per_path": [
+    {
+      "path": "/api/invoices",
+      "requests": 26,
+      "p50_ms": 1722.95,
+      "p95_ms": 2468.44,
+      "p99_ms": 2654.63,
+      "errors": 0
+    },
+    {
+      "path": "/api/clients",
+      "requests": 25,
+      "p50_ms": 1348.33,
+      "p95_ms": 1973.94,
+      "p99_ms": 2035.15,
+      "errors": 0
+    },
+    {
+      "path": "/api/transactions",
+      "requests": 25,
+      "p50_ms": 1341.44,
+      "p95_ms": 2100.15,
+      "p99_ms": 2149.48,
+      "errors": 0
+    },
+    {
+      "path": "/api/invoices/overdue",
+      "requests": 25,
+      "p50_ms": 1324.64,
+      "p95_ms": 1938.25,
+      "p99_ms": 2085.88,
+      "errors": 0
+    }
+  ],
+  "paths": [
+    "/api/invoices",
+    "/api/clients",
+    "/api/transactions",
+    "/api/invoices/overdue"
+  ],
+  "environment": "local-backend-direct",
+  "targets_met": {
+    "p95_under_500ms": false,
+    "error_rate_under_1pct": true
+  }
+}

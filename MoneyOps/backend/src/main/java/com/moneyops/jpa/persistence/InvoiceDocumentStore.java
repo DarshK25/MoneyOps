@@ -72,7 +72,10 @@ public class InvoiceDocumentStore {
     }
 
     public List<Invoice> findOverdueByOrgId(String orgId, LocalDate now) {
-        return invoiceJpaRepository.findOverdueByOrgId(orgId, now).stream()
+        return invoiceJpaRepository
+                .findByOrgIdAndDeletedAtIsNullAndDueDateBeforeAndStatusNotIn(
+                        orgId, now, List.of("PAID", "DRAFT"))
+                .stream()
                 .map(this::toDocument)
                 .collect(Collectors.toList());
     }

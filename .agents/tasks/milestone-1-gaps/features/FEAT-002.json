@@ -1,0 +1,46 @@
+{
+  "id": "FEAT-002",
+  "type": "test",
+  "description": "API Security Testing: Create comprehensive penetration test suite testing authentication bypass, authorization bypass, SQL injection, rate limiting, CSRF, API key exposure, mass assignment, and SSRF vulnerabilities. Use OWASP ZAP for automated scanning. Document all findings and implement fixes.",
+  "status": "pending",
+  "steps": [
+    "1. Create tests/security/ directory structure in worktree root: mkdir c:\\MoneyOps\\.worktrees\\milestone-1-gap013-014-015\\tests\\security",
+    "2. Create tests/security/penetration_tests.py with pytest fixtures for: test_client (backend REST client with auth), expired_jwt_token, valid_jwt_token, org_A_token, org_B_token (for cross-tenant tests), rate_limit_tokens (100+ tokens for rate limit test)",
+    "3. Implement authentication bypass tests in penetration_tests.py: test_missing_jwt_401 (no auth header), test_invalid_jwt_signature_401 (forged JWT with wrong secret), test_expired_jwt_401 (JWT exp in past), test_malformed_jwt_401 (not valid JWT format), test_missing_bearer_prefix_401. Each test calls protected endpoint (POST /api/invoices) and asserts HTTP 401",
+    "4. Implement authorization bypass tests: test_cross_tenant_access_forbidden (org_A user with valid JWT tries to GET /api/invoices?org_id=org_B, assert 403), test_x_org_id_header_mismatch_forbidden (JWT has org_A, X-Org-Id header has org_B, assert 401/403), test_cache_cross_tenant_isolation (org_A query does not return org_B cached results). Backend file to review: MoneyOps/backend/src/main/java/com/moneyops/grpc/OrgContextServerInterceptor.java (gRPC org validation logic)",
+    "5. Implement SQL injection tests: test_sql_injection_in_client_name (POST /api/clients with name=\"'; DROP TABLE clients; --\", verify 400 validation error or safe handling), test_sql_injection_in_invoice_search (GET /api/invoices?search=' OR '1'='1, verify no data leak), test_sql_injection_in_transaction_filter (similar pattern). Review MoneyOps/backend/src/main/java/com/moneyops/invoices/InvoiceService.java and MoneyOps/backend/src/main/java/com/moneyops/clients/ClientService.java for query construction (verify JPA @Query with named params or Criteria API, not string concatenation)",
+    "6. Implement rate limiting tests: test_rate_limit_enforced (send 101 requests in 60 seconds to POST /api/invoices, verify 101st request returns 429 Too Many Requests). Check API Gateway config: MoneyOps/api-gateway/src/main/resources/application.yml for rate limit configuration (spring.cloud.gateway.routes[].filters: RequestRateLimiter with redis-rate-limiter). If rate limiting not configured, document as finding",
+    "7. Implement CSRF tests: test_csrf_not_required_for_jwt_auth (JWT is stateless, CSRF protection not needed for API endpoints, verify POST /api/invoices with valid JWT succeeds without CSRF token). Document that cookie-based sessions would require CSRF but JWT does not",
+    "8. Implement API key exposure tests: test_api_keys_not_in_response (POST /api/invoices, verify response JSON does not contain fields like 'api_key', 'secret', 'password'), test_api_keys_not_in_logs (trigger error, check logs at MoneyOps/backend/logs/ for exposed secrets, grep for 'password', 'api_key'). Check backend logback.xml for log sanitization",
+    "9. Implement mass assignment tests: test_mass_assignment_protected (POST /api/invoices with extra fields like {\"admin\": true, \"deleted\": false}, verify these fields ignored and not persisted). Review InvoiceEntity JPA entity for @JsonIgnore or @JsonProperty(access = READ_ONLY) on sensitive fields",
+    "10. Implement SSRF tests: test_ssrf_in_document_url (if documents API accepts URL parameter, POST /api/documents with url='http://169.254.169.254/latest/meta-data/', verify request blocked or validated against whitelist). Check MoneyOps/backend/src/main/java/com/moneyops/documents/ for URL handling",
+    "11. Install OWASP ZAP: choco install zap (Windows) or download from https://www.zaproxy.org/download/. Start ZAP in daemon mode: zap.bat -daemon -port 8090 -config api.disablekey=true",
+    "12. Create tests/security/zap_scan.py script: Use ZAP Python API (pip install python-owasp-zap-v2.4) to spider backend (http://localhost:8000/api/), passive scan, active scan on /api/invoices, /api/clients, /api/auth endpoints. Configure ZAP with JWT token in Authorization header for authenticated scanning. Generate HTML and JSON reports: zap.core.htmlreport(), zap.core.jsonreport(). Save to c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\zap-scan-report.html and zap-scan-report.json",
+    "13. Run ZAP scan: python tests/security/zap_scan.py (requires backend running on localhost:8000). Parse JSON report for HIGH/MEDIUM alerts. Document findings: vulnerabilities found (e.g., 'Missing Security Headers: X-Frame-Options', 'SQL Injection in /api/clients?search='), false positives (e.g., 'Charset Mismatch' is informational)",
+    "14. Implement fixes for all penetration test failures: If rate limiting missing, add RedisRateLimiter bean to API Gateway. If SQL injection possible, refactor queries to use parameterized queries. If SSRF possible, add URL whitelist validation. If API keys logged, add log sanitization filter. If mass assignment possible, add @JsonIgnore to sensitive entity fields",
+    "15. Create c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\GAP_014_PENTEST_REPORT.md documenting: Test scenarios (8 categories, 25+ individual tests), Findings (vulnerabilities discovered with CVSS scores), Remediation (code changes made, files modified), ZAP scan results (automated findings), Final verification (re-run tests, all pass or documented exceptions)",
+    "16. Re-run all penetration tests: pytest tests/security/penetration_tests.py -v. Verify 100% pass rate or documented known issues with mitigation. Re-run ZAP scan, verify ZERO high-severity alerts remaining"
+  ],
+  "acceptance_criteria": [
+    "tests/security/penetration_tests.py created with >= 25 test cases covering 8 attack categories (auth bypass, authz bypass, SQL injection, rate limiting, CSRF, API key exposure, mass assignment, SSRF)",
+    "All authentication bypass tests implemented and passing: missing JWT, invalid signature, expired token, malformed token",
+    "All authorization bypass tests implemented and passing: cross-tenant access forbidden, X-Org-Id mismatch rejected, cache isolation verified",
+    "SQL injection tests implemented for all user input endpoints (invoices, clients, transactions search/filter), all tests verify safe handling (parameterized queries or validation errors)",
+    "Rate limiting test verifies 429 response on 101st request within 60 seconds, or finding documented if rate limiting not configured",
+    "SSRF test verifies URL inputs validated against whitelist or finding documented if document URL feature exists",
+    "OWASP ZAP automated scan completed with HTML and JSON reports saved to .agents/tasks/milestone-1-gaps/",
+    "All HIGH-severity findings from penetration tests and ZAP scan remediated or documented with justification",
+    "GAP_014_PENTEST_REPORT.md created with >= 1500 words: test scenarios, findings, remediation, ZAP results, final verification",
+    "Re-run verification: pytest tests/security/penetration_tests.py shows 100% pass rate"
+  ],
+  "verification": [
+    "Run: cd c:\\MoneyOps\\.worktrees\\milestone-1-gap013-014-015 && pytest tests/security/penetration_tests.py -v - verify all tests pass (or documented exceptions)",
+    "Run: python tests/security/zap_scan.py (requires backend on localhost:8000) - verify scan completes and reports generated",
+    "Verify: c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\GAP_014_PENTEST_REPORT.md exists with test scenarios, findings, remediation, and passing verification",
+    "Verify: c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\zap-scan-report.html shows ZERO high-severity unmitigated alerts",
+    "Code review: Check MoneyOps/backend/src/main/java/com/moneyops/invoices/InvoiceService.java and ClientService.java use parameterized queries (JPA @Query with :param or Criteria API, no string concatenation)",
+    "Code review: Check MoneyOps/api-gateway/src/main/resources/application.yml has RequestRateLimiter configured or finding documented in report"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

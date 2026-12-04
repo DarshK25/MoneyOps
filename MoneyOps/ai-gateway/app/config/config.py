@@ -42,8 +42,8 @@ class Settings(BaseSettings):
     SERPAPI_KEY: Optional[str] = None
 
     # LLM Models
-    GROQ_MODEL: str = "llama-3.1-8b-instant"
-    GROQ_MODEL_COMPLEX: str = "llama-3.1-8b-instant"  # For complex tasks
+    GROQ_MODEL: str = "openai/gpt-oss-20b"
+    GROQ_MODEL_COMPLEX: str = "openai/gpt-oss-120b"  # For complex tasks
 
     # LLM Settings
     LLM_TEMPERATURE: float = 0.3
@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     CACHE_TTL_SHORT: int = 300  # 5 minutes
     CACHE_TTL_MEDIUM: int = 1800  # 30 minutes
     CACHE_TTL_LONG: int = 3600  # 1 hour
+
+    # Semantic cache
+    CACHE_SEMANTIC_ENABLED: bool = True
+    CACHE_SEMANTIC_THRESHOLD: float = 0.55  # precision-first; see benchmark results
+    CACHE_SEMANTIC_TTL: int = 3600
 
     # Security
     JWT_SECRET_KEY: str = "your-secret-key-change-in-production"

@@ -49,7 +49,7 @@ class FunctionCallingAgent:
     Can dynamically decide to call functions based on user input.
     """
 
-    def __init__(self, model: str = "llama-3.3-70b-versatile"):
+    def __init__(self, model: str = "openai/gpt-oss-120b"):
         self.model = model
         self.groq_api_key = os.getenv("GROQ_API_KEY", "")
         self.functions: Dict[str, FunctionDefinition] = {}

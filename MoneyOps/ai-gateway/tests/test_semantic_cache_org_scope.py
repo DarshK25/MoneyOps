@@ -138,17 +138,50 @@ def test_mutation_queries_never_served_from_cache(cache):
 
 
 def test_mutation_detection_patterns():
-    assert is_mutation_query("create invoice for Acme")
-    assert is_mutation_query("Delete the transaction txn-9")
-    assert is_mutation_query("mark invoice INV-1 as paid")
-    assert is_mutation_query("send a reminder to Acme")
-    assert is_mutation_query("add a new client called Globex")
-    assert is_mutation_query("update the budget to 50000")
-    assert is_mutation_query("generate invoice for March")
-    # Reads stay cacheable
-    assert not is_mutation_query("show my paid invoices")
-    assert not is_mutation_query("what is my revenue this month")
-    assert not is_mutation_query("how many clients do I have")
+    mutations = [
+        "Delete invoice 1042",
+        "Create an invoice for Acme Corp for 5000",
+        "Record a payment of 1200 from Marriott",
+        "Send the overdue reminder to Beta Industries",
+        "Mark invoice INV-2043 as paid",
+        "Void the duplicate invoice for Tesla",
+        "Update the GST rate on invoice 991",
+        "Refund 300 to Delta Charging",
+        "Add a new client called Northwind",
+        "Remove the cancelled project from expenses",
+        "Transfer 10000 from savings to checking",
+        "Approve the pending discount for invoice 77",
+        "Email the invoice to billing@acme.com",
+        "Change the due date on invoice 318",
+        "Reconcile and post the bank feed entries",
+        "Issue a credit note for 450",
+        "Archive all invoices older than two years",
+        "Increase the budget for marketing by 20 percent",
+        "Cancel the subscription for customer 908",
+        "Move 5000 into the tax reserve account",
+        "Mark the vendor bill as disputed",
+        "Apply a late fee to invoice 612",
+        "Close the accounting period for November",
+        "Import the latest bank statement",
+        "Delete the draft invoice for the Marriott project",
+    ]
+    assert all(is_mutation_query(q) for q in mutations)
+
+    # Reads stay cacheable, including "generate"/"schedule" used as nouns.
+    reads = [
+        "show my paid invoices",
+        "what is my revenue this month",
+        "how many clients do I have",
+        "show me all refunds this quarter",
+        "give me the transfer history for this account",
+        "what is our reconciliation status",
+        "what income did the charger projects generate last month?",
+        "which accounts generate the most profit this year?",
+        "give me the upcoming debt repayment schedule.",
+        "how did the invoice status change last month?",
+        "show the email history for this customer",
+    ]
+    assert not any(is_mutation_query(q) for q in reads)
 
 
 # ---------------------------------------------------------------------------

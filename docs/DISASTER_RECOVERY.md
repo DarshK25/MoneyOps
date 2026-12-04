@@ -99,7 +99,8 @@ Frontend (React)
     ↓
 Backend (Spring Boot)
     ↓
-PostgreSQL (Users, Orgs, Clients) + MongoDB (Invoices, Transactions)
+PostgreSQL (financial core: users, orgs, clients, invoices, transactions, budgets)
+    + MongoDB (audit logs, documents, agent/orchestrator data, config collections)
     ↓
 Redis (Session Cache)
 ```

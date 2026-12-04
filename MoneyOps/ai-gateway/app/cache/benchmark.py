@@ -119,6 +119,8 @@ class BenchmarkResult:
     cache_miss_count: int = 0
     avg_cold_latency_ms: float = 0.0
     avg_hot_latency_ms: float = 0.0
+    avg_hit_latency_ms: float = 0.0
+    avg_miss_latency_ms: float = 0.0
     latency_reduction_pct: float = 0.0
     total_tokens_saved: int = 0
     total_time_saved_ms: float = 0.0
@@ -133,6 +135,8 @@ class BenchmarkResult:
             "cache_miss_count": self.cache_miss_count,
             "avg_cold_latency_ms": round(self.avg_cold_latency_ms, 2),
             "avg_hot_latency_ms": round(self.avg_hot_latency_ms, 2),
+            "avg_hit_latency_ms": round(self.avg_hit_latency_ms, 2),
+            "avg_miss_latency_ms": round(self.avg_miss_latency_ms, 2),
             "latency_reduction_pct": round(self.latency_reduction_pct, 2),
             "total_tokens_saved": self.total_tokens_saved,
             "total_time_saved_ms": round(self.total_time_saved_ms, 2),
@@ -177,7 +181,9 @@ class CacheBenchmark:
             seed_latency, seed_response, seed_tokens = await self._measure_llm(seed, system_prompt)
             logger.info("benchmark_seed_done", category=category, latency_ms=round(seed_latency, 2))
 
-            # Step 2: Cache the seed response
+            # Step 2: Cache the seed response. Pinecone's integrated index has
+            # seconds of write-to-search propagation, so give it a moment
+            # before measuring paraphrase hits.
             await semantic_cache.set(
                 query=seed,
                 response=seed_response,
@@ -185,10 +191,12 @@ class CacheBenchmark:
                 tokens_used=seed_tokens,
                 latency_ms=seed_latency,
             )
+            await asyncio.sleep(2.5)
 
             # Step 3: Measure each variant (should hit cache)
             variant_results = []
-            hot_latencies = []
+            hit_latencies = []
+            miss_latencies = []
             cache_hits = 0
             cache_misses = 0
             time_saved = 0.0
@@ -199,7 +207,7 @@ class CacheBenchmark:
                 cached = await semantic_cache.get(variant)
                 v_elapsed = (time.time() - v_start) * 1000
                 if cached:
-                    hot_latencies.append(v_elapsed)
+                    hit_latencies.append(v_elapsed)
                     cache_hits += 1
                     time_saved += seed_latency - v_elapsed
                     tokens_saved += seed_tokens
@@ -213,7 +221,7 @@ class CacheBenchmark:
                 else:
                     # Fallback: actually call LLM
                     v_latency, v_response, v_tokens = await self._measure_llm(variant, system_prompt)
-                    hot_latencies.append(v_latency)
+                    miss_latencies.append(v_latency)
                     cache_misses += 1
                     variant_results.append({
                         "query": self._format_variant_label(variant),
@@ -230,8 +238,11 @@ class CacheBenchmark:
                     )
 
             avg_cold = seed_latency
-            avg_hot = sum(hot_latencies) / len(hot_latencies) if hot_latencies else 0
-            reduction = ((avg_cold - avg_hot) / avg_cold * 100) if avg_cold > 0 else 0
+            avg_hit = sum(hit_latencies) / len(hit_latencies) if hit_latencies else 0.0
+            avg_miss = sum(miss_latencies) / len(miss_latencies) if miss_latencies else 0.0
+            # True cache benefit: hit latency vs LLM fallback latency.
+            baseline = avg_miss if avg_miss > 0 else avg_cold
+            reduction = ((baseline - avg_hit) / baseline * 100) if (avg_hit > 0 and baseline > 0) else 0.0
 
             result = BenchmarkResult(
                 category=category,
@@ -240,7 +251,9 @@ class CacheBenchmark:
                 cache_hit_count=cache_hits,
                 cache_miss_count=cache_misses,
                 avg_cold_latency_ms=avg_cold,
-                avg_hot_latency_ms=avg_hot,
+                avg_hot_latency_ms=avg_hit,
+                avg_hit_latency_ms=avg_hit,
+                avg_miss_latency_ms=avg_miss,
                 latency_reduction_pct=reduction,
                 total_tokens_saved=tokens_saved,
                 total_time_saved_ms=time_saved,
@@ -273,20 +286,34 @@ class CacheBenchmark:
         successful = [r for r in results if r.error is None]
 
         overall_avg_cold = sum(r.avg_cold_latency_ms for r in successful) / len(successful) if successful else 0
-        overall_avg_hot = sum(r.avg_hot_latency_ms for r in successful) / len(successful) if successful else 0
-        overall_reduction = ((overall_avg_cold - overall_avg_hot) / overall_avg_cold * 100) if overall_avg_cold > 0 else 0
         total_hits = sum(r.cache_hit_count for r in results)
         total_misses = sum(r.cache_miss_count for r in results)
         total_tokens_saved = sum(r.total_tokens_saved for r in results)
         total_time_saved = sum(r.total_time_saved_ms for r in results)
+
+        hit_latency_total = sum(r.avg_hit_latency_ms * r.cache_hit_count for r in successful)
+        miss_latency_total = sum(r.avg_miss_latency_ms * r.cache_miss_count for r in successful)
+        overall_avg_hit = hit_latency_total / total_hits if total_hits else 0.0
+        overall_avg_miss = miss_latency_total / total_misses if total_misses else 0.0
+        overall_reduction = ((overall_avg_miss - overall_avg_hit) / overall_avg_miss * 100) \
+            if (overall_avg_hit > 0 and overall_avg_miss > 0) else 0.0
+
+        blended_avg = ((overall_avg_hit * total_hits + overall_avg_miss * total_misses)
+                       / (total_hits + total_misses)) if (total_hits + total_misses) else 0.0
+        blended_reduction = ((overall_avg_miss - blended_avg) / overall_avg_miss * 100) \
+            if (overall_avg_miss > 0 and total_hits > 0) else 0.0
 
         report = {
             "summary": {
                 "total_query_sets": len(sets),
                 "total_variants_tested": sum(len(s["variants"]) for s in sets),
                 "overall_avg_cold_latency_ms": round(overall_avg_cold, 2),
-                "overall_avg_hot_latency_ms": round(overall_avg_hot, 2),
+                "overall_avg_hit_latency_ms": round(overall_avg_hit, 2),
+                "overall_avg_miss_latency_ms": round(overall_avg_miss, 2),
+                "overall_avg_hot_latency_ms": round(overall_avg_hit, 2),
                 "overall_latency_reduction_pct": round(overall_reduction, 2),
+                "overall_blended_avg_latency_ms": round(blended_avg, 2),
+                "overall_blended_latency_reduction_pct": round(blended_reduction, 2),
                 "total_cache_hits": total_hits,
                 "total_cache_misses": total_misses,
                 "overall_hit_rate_pct": round(total_hits / (total_hits + total_misses) * 100, 2) if (total_hits + total_misses) > 0 else 0,

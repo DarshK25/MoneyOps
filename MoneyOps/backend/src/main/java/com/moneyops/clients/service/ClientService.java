@@ -74,7 +74,8 @@ public class ClientService {
 
     public ClientDto getClientById(String id, String orgId) {
         Client client = clientStore.findByIdAndOrgId(id, orgId)
-                .orElseThrow(() -> new RuntimeException("Client not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Client not found"));
         return clientMapper.toDto(client);
     }
 
@@ -124,7 +125,8 @@ public class ClientService {
     public ClientDto updateClient(String id, ClientDto dto, String orgId, String updatedBy) {
         clientValidator.validate(dto);
         Client client = clientStore.findByIdAndOrgId(id, orgId)
-                .orElseThrow(() -> new RuntimeException("Client not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Client not found"));
 
         client.setName(dto.getName());
         client.setGstin(dto.getGstin());
@@ -158,7 +160,8 @@ public class ClientService {
 
     public void deleteClient(String id, String orgId) {
         clientStore.findByIdAndOrgId(id, orgId)
-                .orElseThrow(() -> new RuntimeException("Client not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Client not found"));
         clientStore.softDelete(id, orgId);
         
         // Publish Kafka event

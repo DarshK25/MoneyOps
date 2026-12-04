@@ -1,0 +1,132 @@
+# Image-based deployment for CD. Built and pushed by .github/workflows/cd.yml.
+# Usage on a server:
+#   export IMAGE_REGISTRY=ghcr.io/<owner>
+#   export IMAGE_TAG=<git-sha>
+#   docker compose -f docker-compose.deploy.yml pull
+#   docker compose -f docker-compose.deploy.yml up -d --remove-orphans
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: moneyops-redis
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    image: ${IMAGE_REGISTRY}/moneyops-backend:${IMAGE_TAG}
+    container_name: moneyops-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+      - "50051:50051"
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+      OTEL_SERVICE_NAME: moneyops-backend
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8000/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  api-gateway:
+    image: ${IMAGE_REGISTRY}/moneyops-api-gateway:${IMAGE_TAG}
+    container_name: moneyops-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+      BACKEND_CORE_URL: http://backend:8000
+      AI_GATEWAY_URL: http://ai-gateway:8005
+      VOICE_SERVICE_URL: http://voice-service:8003
+      OTEL_SERVICE_NAME: moneyops-api-gateway
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8002/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  ai-gateway:
+    image: ${IMAGE_REGISTRY}/moneyops-ai-gateway:${IMAGE_TAG}
+    container_name: moneyops-ai-gateway
+    restart: unless-stopped
+    ports:
+      - "8005:8005"
+      - "50052:50052"
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+      BACKEND_BASE_URL: http://backend:8000
+      GRPC_SERVER_PORT: "50052"
+      GRPC_CLIENT_HOST: backend
+      GRPC_CLIENT_PORT: "50051"
+      OTEL_SERVICE_NAME: moneyops-ai-gateway
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8005/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  voice-service:
+    image: ${IMAGE_REGISTRY}/moneyops-voice-service:${IMAGE_TAG}
+    container_name: moneyops-voice-service
+    restart: unless-stopped
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env
+    environment:
+      AI_GATEWAY_URL: http://ai-gateway:8005
+      AI_GATEWAY_TIMEOUT: "30"
+      OTEL_SERVICE_NAME: moneyops-voice-service
+    depends_on:
+      ai-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8003/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  frontend:
+    image: ${IMAGE_REGISTRY}/moneyops-frontend:${IMAGE_TAG}
+    container_name: moneyops-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  redis_data:
+    driver: local

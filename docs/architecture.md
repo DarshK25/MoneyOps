@@ -220,14 +220,25 @@ sequenceDiagram
 
 ## 4. Voice Pipeline Architecture
 
+The pipeline has eight stages. Stages 4 and 5 were previously counted as one
+"AI Gateway processing" stage; they are split because intent/context resolution
+and authorized tool execution are distinct components with different failure
+domains.
+
 ```
-User Speech > WebRTC > LiveKit Server > VAD (Silero)
-  > STT (Deepgram/Groq Whisper) > AI Gateway /voice/process
-  > Master Orchestrator > Domain Executor > Backend API
-  > Response > TTS (ElevenLabs/Deepgram/Cartesia) > User Hears
+1. Speech capture        LiveKit WebRTC
+2. VAD                   Silero
+3. STT                   Deepgram / Groq Whisper / AssemblyAI
+4. Intent + context      AI Gateway: normalize org/user/business, pick tool
+5. Authorization + exec  Orchestrator -> backend REST/gRPC (RBAC enforced)
+6. Response + safety     Stage gate, confirmation guard, voice sanitizer
+7. TTS                   ElevenLabs / Deepgram / Cartesia / Groq
+8. Audio streaming       LiveKit output track -> user
 ```
 
-The voice-service handles only audio I/O (STT, TTS, VAD). All business logic resides in the AI Gateway.
+The voice-service handles only audio I/O (stages 1-3, 7-8). All business logic
+resides in the AI Gateway (stages 4-6). Full mapping:
+[`docs/VOICE_PIPELINE.md`](VOICE_PIPELINE.md).
 
 ### Voice Guards
 - **Premature Confirmation Guard**: Prevents false confirmations during COLLECTING/CONFIRMING stages
@@ -242,14 +253,23 @@ The voice-service handles only audio I/O (STT, TTS, VAD). All business logic res
 
 | Store | Technology | Purpose |
 |:---|:---|:---|
-| **Primary** | PostgreSQL (Neon) | JPA entities: users, orgs, clients, invoices |
-| **Document** | MongoDB Atlas | Flexible document storage for complex queries |
-| **Cache** | Redis | Session state, rate limiting, queue jobs |
-| **Vector** | Pinecone | Semantic cache embeddings for LLM queries |
-| **Events** | Kafka (configured) | Event bus (configured, queue workers use Redis) |
+| **System of record (financial core)** | PostgreSQL (Neon) | Users, organizations, clients, invoices, transactions, budgets, recurring invoices, outbox/idempotency |
+| **Operational & document data** | MongoDB Atlas | Audit logs, agent audit/memory, orchestrator/voice activity, uploaded documents, regulatory profiles, settings, invites |
+| **Cache** | Redis | Session state, rate limiting, semantic-cache exact tier |
+| **Vector** | Pinecone | Semantic-cache paraphrases and agent memory |
+| **Events** | Kafka (configured) | Outbox events, consumers, DLQs (gated by `KAFKA_ENABLED`) |
 
-### Dual-Write Pattern
-The backend writes to MongoDB for operational use and PostgreSQL (via JPA) for reporting. This enables gradual migration to PostgreSQL as primary while maintaining MongoDB compatibility.
+### Storage boundary
+Financial writes go to PostgreSQL through JPA and `*DocumentStore` classes, which
+store the rich POJO as JSONB while keeping indexed columns in sync. MongoDB is not
+a second copy of the financial core; it holds append-heavy operational data and a
+few flexible config collections.
+
+A small set of legacy Mongo mirrors and config collections still exists
+(`users`, `business_organizations`, `regulatory_profiles`, `user_settings`,
+`invites`, `team_invites`). See
+[`docs/DATABASE_OWNERSHIP.md`](DATABASE_OWNERSHIP.md) for the authoritative
+matrix and migration backlog. Both databases must be backed up.
 
 ---
 

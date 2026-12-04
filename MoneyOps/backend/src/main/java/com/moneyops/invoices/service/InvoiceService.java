@@ -480,7 +480,6 @@ public class InvoiceService {
         List<Invoice> overdue = invoiceStore.findOverdueByOrgId(orgId, LocalDate.now());
         for (Invoice invoice : overdue) {
             invoice.setStatus(InvoiceStatus.OVERDUE);
-            invoiceStore.save(invoice);
         }
         return populateClientDetails(overdue, orgId);
     }

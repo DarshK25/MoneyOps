@@ -1,0 +1,42 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Security Hardening: Run OWASP Dependency-Check, Trivy container scans, and npm audit on all services. Generate consolidated security scan report with remediation plan for HIGH/CRITICAL findings. Implement dependency upgrades and code patches for critical vulnerabilities.",
+  "status": "pending",
+  "steps": [
+    "1. Add OWASP Dependency-Check plugin to backend pom.xml (org.owasp:dependency-check-maven plugin) with configuration to fail build on CVSS >= 7.0, generate HTML and JSON reports to target/dependency-check-report.{html,json}",
+    "2. Run OWASP Dependency-Check on backend: cd MoneyOps/backend && mvn dependency-check:check. Copy reports to c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\backend-dependency-check-report.html and backend-dependency-check-report.json",
+    "3. Run npm audit on frontend: cd MoneyOps/Frontend && npm audit --json > c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\frontend-npm-audit.json && npm audit > c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\frontend-npm-audit.txt. Check for HIGH/CRITICAL vulnerabilities",
+    "4. Run Python safety check on ai-gateway: cd MoneyOps/ai-gateway && pip install safety && safety check --json > c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\ai-gateway-safety-check.json || true. Parse JSON for vulnerabilities",
+    "5. Run Python safety check on voice-service: cd MoneyOps/voice-service && safety check --json > c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\voice-service-safety-check.json || true",
+    "6. Install Trivy CLI (if not installed): choco install trivy (Windows) or download from https://github.com/aquasecurity/trivy/releases. Verify: trivy --version",
+    "7. Build Docker images for scanning: cd MoneyOps/backend && docker build -t moneyops-backend:scan .; cd MoneyOps/ai-gateway && docker build -t moneyops-ai-gateway:scan .; cd MoneyOps/api-gateway && docker build -t moneyops-api-gateway:scan .",
+    "8. Run Trivy scans on all images: trivy image --severity HIGH,CRITICAL --format json --output c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\backend-trivy.json moneyops-backend:scan; trivy image --severity HIGH,CRITICAL --format json --output c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\ai-gateway-trivy.json moneyops-ai-gateway:scan; trivy image --severity HIGH,CRITICAL --format json --output c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\api-gateway-trivy.json moneyops-api-gateway:scan",
+    "9. Create manual code scan checklist document c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\MANUAL_CODE_SCAN.md covering: SQL injection risk (all JPA queries use parameterized queries or @Query with named params), XSS risk (frontend escapes user input, backend returns JSON not HTML), CSRF (JWT auth stateless, no session cookies requiring CSRF tokens), secrets in code (grep for 'password=', 'api_key=', '.env' files in git history), hardcoded credentials (grep for hardcoded connection strings)",
+    "10. Scan for secrets in code: cd c:\\MoneyOps\\.worktrees\\milestone-1-gap013-014-015 && git log --all --full-history --source -- '**/.*env*' > c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\env-file-history.txt; grep -r 'password=' MoneyOps/backend/src/main/java | grep -v '.properties' > c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\hardcoded-passwords.txt || echo 'No hardcoded passwords found' > c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\hardcoded-passwords.txt",
+    "11. Consolidate all scan results into c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\GAP_013_SECURITY_SCAN_REPORT.md with sections: Executive Summary (total HIGH/CRITICAL count), Backend Findings (OWASP + Trivy), Frontend Findings (npm audit), AI Gateway Findings (safety + Trivy), API Gateway Findings (Trivy), Code Scan Findings (SQL injection, XSS, CSRF, secrets), Remediation Plan (grouped by priority: P0 critical 0-day, P1 high severity, P2 medium severity)",
+    "12. Implement critical remediations: Upgrade vulnerable dependencies with available patches (backend: update pom.xml versions for findings, ai-gateway/voice-service: update requirements.txt versions, frontend: npm update or manual package.json edits). For each upgraded dependency, run tests to verify no breakage: mvn test (backend), pytest (ai-gateway), npm run build (frontend)",
+    "13. Document any unremediable findings (no patch available, breaking change, false positive) in GAP_013_SECURITY_SCAN_REPORT.md with justification and risk acceptance or mitigation (e.g., 'vulnerability requires physical access', 'mitigated by network firewall', 'dev-only dependency')",
+    "14. Re-run all scans after remediation to generate final clean reports (or document remaining findings). Verify ZERO critical 0-day exploits remain, HIGH findings reduced by >= 80%"
+  ],
+  "acceptance_criteria": [
+    "OWASP Dependency-Check plugin added to backend pom.xml with CVSS threshold configuration",
+    "Security scan reports generated for all 5 services (backend OWASP+Trivy, frontend npm audit, ai-gateway safety+Trivy, voice-service safety, api-gateway Trivy) and saved to .agents/tasks/milestone-1-gaps/",
+    "Consolidated GAP_013_SECURITY_SCAN_REPORT.md created with executive summary showing total HIGH/CRITICAL count before and after remediation",
+    "Manual code scan checklist completed covering SQL injection, XSS, CSRF, secrets, hardcoded credentials with findings documented",
+    "All CRITICAL (CVSS >= 9.0) vulnerabilities remediated or documented as risk accepted with justification",
+    "HIGH (CVSS >= 7.0) vulnerabilities reduced by >= 80% through dependency upgrades",
+    "All upgraded dependencies tested: mvn test passes (backend), pytest passes (ai-gateway), npm run build succeeds (frontend)",
+    "Final scan reports show ZERO unmitigated critical 0-day exploits"
+  ],
+  "verification": [
+    "Run: cd c:\\MoneyOps\\.worktrees\\milestone-1-gap013-014-015\\MoneyOps\\backend && mvn dependency-check:check - verify report generated and no critical findings or documented exceptions",
+    "Run: trivy image moneyops-backend:scan - verify ZERO critical unmitigated findings",
+    "Run: cd c:\\MoneyOps\\.worktrees\\milestone-1-gap013-014-015\\MoneyOps\\Frontend && npm audit - verify ZERO high/critical vulnerabilities or documented exceptions",
+    "Run: cd c:\\MoneyOps\\.worktrees\\milestone-1-gap013-014-015\\MoneyOps\\ai-gateway && safety check - verify ZERO critical vulnerabilities",
+    "Run: cd c:\\MoneyOps\\.worktrees\\milestone-1-gap013-014-015\\MoneyOps\\backend && mvn test - verify all tests pass after dependency upgrades",
+    "Verify: c:\\MoneyOps\\.agents\\tasks\\milestone-1-gaps\\GAP_013_SECURITY_SCAN_REPORT.md exists with >= 2000 words, executive summary, findings by service, remediation plan, and before/after metrics"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

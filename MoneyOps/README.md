@@ -145,13 +145,18 @@ Copy `.env.example` to `.env` and fill in:
 
 ## Database
 
-### MongoDB Atlas (Primary Operational DB)
-13 collections: `clients`, `users`, `invoices`, `transactions`, `business_organizations`, `invites`, `recurring_invoices`, `budgets`, `documents`, `audit_logs`, `org_memory`, `regulatory_profiles`, `team_invites`.
+### Neon PostgreSQL (System of Record - Financial Core)
+Tables: `organizations`, `users`, `clients`, `invoices`, `transactions`, `budgets`, `recurring_invoices`, plus reliability tables (`outbox`, `idempotency_keys`, `processed_events`).
 
-### Neon PostgreSQL (Relational Data - Dual Write)
-Tables: `organizations`, `users`, `clients`, `invoices`, `transactions`.
+### MongoDB Atlas (Operational & Document Data)
+Collections: `audit_logs`, `org_memory`, `documents`, `regulatory_profiles`, `invites`, `team_invites`, `user_settings`. The AI Gateway additionally uses `agent_audit_trail` and agent-memory namespaces.
 
-The backend writes to **both** MongoDB (primary) and PostgreSQL (dual-write) on create/update operations. Reads prefer PostgreSQL and fall back to MongoDB. This is a live migration strategy — MongoDB remains the source of truth until PostgreSQL is fully validated.
+PostgreSQL is the source of truth for financial writes. MongoDB is used for
+append-only audit/agent activity, uploaded documents, and a few flexible config
+collections; legacy Mongo mirrors of `users` and `business_organizations` are
+kept for compatibility. This is not a complete single-database migration. The
+authoritative boundary and remaining migration backlog are in
+[`docs/DATABASE_OWNERSHIP.md`](../docs/DATABASE_OWNERSHIP.md).
 
 ### Pinecone (Vector DB)
 Stores embeddings for agent memory and RAG. Used by `MemoryManager` for long-term agent recall.
@@ -160,7 +165,7 @@ Stores embeddings for agent memory and RAG. Used by `MemoryManager` for long-ter
 
 | Decision | Rationale |
 |----------|-----------|
-| **Dual persistence** | Live migration from MongoDB to PostgreSQL; write to both, read from PG with Mongo fallback |
+| **Split persistence** | PostgreSQL is the financial system of record; MongoDB holds audit, documents, and agent/operational data (see `docs/DATABASE_OWNERSHIP.md`) |
 | **gRPC between services** | Low-latency communication for agent→backend calls |
 | **API Gateway as edge** | Single entry point for auth, rate limiting, routing; backend and AI gateway are not exposed directly |
 | **AgentOS framework** | Modular agent architecture with message bus, governance, decision engine, audit trail |

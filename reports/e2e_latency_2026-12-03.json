@@ -1,0 +1,89 @@
+{
+  "generated_at": "2026-12-03T09:40:06.307813+00:00",
+  "base_url": "http://localhost:8002",
+  "endpoint": "/api/v1/agent/chat",
+  "message": "What is my outstanding balance?",
+  "measured_requests": 10,
+  "warmup_requests": 1,
+  "latency_ms": {
+    "p50": 2194.82,
+    "p95": 6151.52,
+    "p99": 6151.52,
+    "max": 6151.52
+  },
+  "error_count": 0,
+  "under_8s_pct": 100.0,
+  "samples": [
+    {
+      "status": 200,
+      "latency_ms": 2037.49,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 2033.89,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 2197.37,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 2194.82,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 4211.19,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 2353.34,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 2057.89,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 6151.52,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 2608.71,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    },
+    {
+      "status": 200,
+      "latency_ms": 2083.9,
+      "success": true,
+      "agent_type": "finance_ops",
+      "error": null
+    }
+  ],
+  "scope": "gateway -> AI gateway -> orchestrator/executors -> backend; STT/TTS excluded"
+}

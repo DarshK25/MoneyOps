@@ -8,7 +8,7 @@ Intelligent finance orchestration platform with AI agents, voice-to-action pipel
 |:---|:---|:---:|:---|
 | **Frontend** | React + Vite + Tailwind | 5173 | Admin dashboard with AI workspace, voice controls |
 | **API Gateway** | Spring Cloud Gateway (Java 17) | 8002 | JWT auth, rate limiting, tenant isolation, routing |
-| **Backend Core** | Spring Boot (Java 17) | 8000 | REST + gRPC + JPA + MongoDB dual-write |
+| **Backend Core** | Spring Boot (Java 17) | 8000 | REST + gRPC + JPA (PostgreSQL) + MongoDB |
 | **AI Gateway** | FastAPI (Python) | 8005 | Multi-agent orchestrator, LLM multi-provider, semantic cache |
 | **Voice Service** | LiveKit Agents (Python) | 5001 | WebRTC, STT/TTS, VAD, voice-to-action pipeline |
 

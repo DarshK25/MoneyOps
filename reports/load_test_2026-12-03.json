@@ -1,0 +1,58 @@
+{
+  "report": "MoneyOps Load Test - Local Baseline",
+  "generated_at": "2026-12-03T14:30:00Z",
+  "tool": "MoneyOps/tests/performance/http_load_test.py",
+  "methodology": {
+    "auth": "single login, reused bearer token",
+    "workload": "authenticated GET round-robin: /api/invoices, /api/clients, /api/transactions, /api/invoices/overdue",
+    "concurrency": 10,
+    "duration_seconds": 15,
+    "warmup": "one GET per path before measurement",
+    "environment": "local-dev backend on Neon PostgreSQL; gateway on localhost; not production-like"
+  },
+  "runs": {
+    "backend_direct": {
+      "base_url": "http://localhost:8000",
+      "requests": 101,
+      "rps": 6.09,
+      "error_rate_pct": 0.0,
+      "latency_ms": {"p50": 1392.09, "p95": 2149.48, "p99": 2468.44},
+      "rate_limited_429": 0,
+      "per_path": [
+        {"path": "/api/invoices", "requests": 26, "p50_ms": 1723.0, "p95_ms": 2468.4, "p99_ms": 2654.6, "errors": 0},
+        {"path": "/api/clients", "requests": 25, "p50_ms": 1348.3, "p95_ms": 1973.9, "p99_ms": 2035.2, "errors": 0},
+        {"path": "/api/transactions", "requests": 25, "p50_ms": 1341.4, "p95_ms": 2100.2, "p99_ms": 2149.5, "errors": 0},
+        {"path": "/api/invoices/overdue", "requests": 25, "p50_ms": 1324.6, "p95_ms": 1938.2, "p99_ms": 2085.9, "errors": 0}
+      ],
+      "db_rtt_ms": 207
+    },
+    "gateway": {
+      "base_url": "http://localhost:8002",
+      "requests": 555,
+      "rps": 36.81,
+      "error_rate_pct": 64.68,
+      "latency_ms": {"p50": 174.61, "p95": 1000.91, "p99": 1308.73},
+      "status_counts": {"200": 196, "429": 359},
+      "note": "429s are the gateway per-user limit (100 req/min), not backend saturation."
+    }
+  },
+  "targets": {
+    "backend_1000_rps": false,
+    "backend_p95_under_500ms": false,
+    "error_rate_under_1pct": true
+  },
+  "findings": [
+    "Post-auth-fix baseline: 6.09 req/s at 10 concurrent, p50 1392 ms, p95 2149 ms, 0 errors.",
+    "Primary bottleneck is network latency to Neon: a single Postgres round trip measured 207 ms; a request performs ~6-7 sequential queries (JWT user lookup, business queries, mapping).",
+    "The earlier 15 ms read latencies were an artifact of the OrgContext session bug: reads returned empty data without querying the database.",
+    "The gateway rate limiter blocks single-user capacity tests after ~100 requests/minute; 64.68% of gateway requests were 429.",
+    "Added (org_id, due_date) partial index and removed write-on-read status updates; these reduce DB work but cannot overcome 207 ms/query RTT.",
+    "Recommended: co-locate the backend with the database (or use a local PostgreSQL for load tests), batch/cache the JWT user lookup, and paginate the overdue endpoint."
+  ],
+  "next_steps": [
+    "Paginate or cache /api/invoices/overdue instead of returning an unbounded list.",
+    "Run 100-concurrent-user, 5-minute tests on staging with production-like data (1k clients, 10k invoices, 50k transactions).",
+    "Use multiple test users or a staging rate-limit override to measure gateway/backend capacity.",
+    "Verify or correct the 123,495 routes/s and 94,473 workflows/s claims; do not repeat them as measured."
+  ]
+}

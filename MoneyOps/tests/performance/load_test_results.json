@@ -1,0 +1,30 @@
+{
+  "base_url": "http://localhost:8002",
+  "concurrency": 10,
+  "duration_seconds": 15.08,
+  "requests": 555,
+  "rps": 36.81,
+  "error_rate_pct": 64.68,
+  "latency_ms": {
+    "mean": 270.9,
+    "p50": 174.61,
+    "p95": 1000.91,
+    "p99": 1308.73,
+    "max": 1995.08
+  },
+  "status_counts": {
+    "200": 196,
+    "429": 359
+  },
+  "paths": [
+    "/api/invoices",
+    "/api/clients",
+    "/api/transactions",
+    "/api/invoices/overdue"
+  ],
+  "environment": "local-dev",
+  "targets_met": {
+    "p95_under_500ms": false,
+    "error_rate_under_1pct": false
+  }
+}

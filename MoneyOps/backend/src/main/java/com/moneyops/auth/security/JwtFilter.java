@@ -41,13 +41,19 @@ public class JwtFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        if (SecurityContextHolder.getContext().getAuthentication() != null
-                && SecurityContextHolder.getContext().getAuthentication().isAuthenticated()) {
-            filterChain.doFilter(request, response);
+        String token = getJwtFromRequest(request);
+        var existingAuth = SecurityContextHolder.getContext().getAuthentication();
+
+        if (token == null && existingAuth != null && existingAuth.isAuthenticated()) {
+            try {
+                populateOrgContextFromPrincipal(existingAuth);
+                filterChain.doFilter(request, response);
+            } finally {
+                OrgContext.clear();
+                RequestContext.clear();
+            }
             return;
         }
-
-        String token = getJwtFromRequest(request);
 
         if (token != null && jwtProvider.validateToken(token)) {
             final String userId = jwtProvider.getUserIdFromToken(token);
@@ -95,12 +101,36 @@ public class JwtFilter extends OncePerRequestFilter {
                 RequestContext.clear();
             }
         } else {
-            // No valid JWT — never authenticate from client-supplied headers.
-            // (Removed the legacy dev fallback that authenticated anyone who sent
-            // an X-User-Id header.) Unauthenticated requests to protected routes
-            // are rejected by Spring Security via AuthEntryPoint.
-            filterChain.doFilter(request, response);
+            try {
+                populateOrgContextFromPrincipal(existingAuth);
+                filterChain.doFilter(request, response);
+            } finally {
+                OrgContext.clear();
+                RequestContext.clear();
+            }
         }
+    }
+
+    private void populateOrgContextFromPrincipal(org.springframework.security.core.Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            return;
+        }
+        String principal = authentication.getName();
+        if ("ai-gateway-service".equals(principal)) {
+            return;
+        }
+        if (OrgContext.getUserId() != null) {
+            return;
+        }
+        userJpaRepository.findById(principal).ifPresent(user -> {
+            if (user.getDeletedAt() != null) {
+                return;
+            }
+            OrgContext.setUserId(user.getId());
+            if (user.getOrgId() != null) {
+                OrgContext.setOrgId(user.getOrgId());
+            }
+        });
     }
 
     /**
