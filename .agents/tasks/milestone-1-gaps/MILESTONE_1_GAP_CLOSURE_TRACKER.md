@@ -1438,7 +1438,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-026: RAG Reranking
 **Category:** P1 - AI Quality
 **Original Finding:** RAG reranking MISSING (Feature Matrix ❌)
-**Current Status:** ❌ NOT STARTED
+**Current Status:** ⚠️ IMPLEMENTED, LIVE EVAL PENDING (2026-12-05) - `RagReranker` blends vector score with query-term coverage and applies MMR diversity over a `top_k * multiplier` candidate pool. Configurable via `RAG_RERANK_ENABLED`, `RAG_RERANK_CANDIDATE_MULTIPLIER`, `RAG_RERANK_LEXICAL_WEIGHT`, `RAG_RERANK_MMR_LAMBDA`. Offline tests pass; GAP-009 A/B Precision/Recall/MRR comparison still pending.
 **Business/Technical Risk:** RAG retrieval quality suboptimal, relevant docs ranked low
 
 **Required Implementation:**
@@ -1459,7 +1459,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-027: RAG Quality Monitoring
 **Category:** P1 - AI Operational Excellence
 **Original Finding:** RAG quality monitoring MISSING (Feature Matrix ❌)
-**Current Status:** ❌ NOT STARTED
+**Current Status:** ⚠️ PARTIAL (2026-12-05) - Prometheus now records `rag_query_total`, `rag_retrieval_latency_seconds`, `rag_retrieval_outcomes_total`, `rag_retrieval_candidates`, `rag_top_score`, and `rag_rerank_score_delta`. Grafana `07-ai-rag` has outcome, reranking-quality, and candidate-funnel panels; Prometheus alerts cover degraded retrieval and high empty-result rate. Weekly automated eval job and user-feedback analysis remain pending.
 **Business/Technical Risk:** RAG quality degradation undetected, no feedback loop
 
 **Required Implementation:**
@@ -1526,7 +1526,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-030: Kafka Dead Letter Topics
 **Category:** P1 - Reliability
 **Original Finding:** Kafka dead letter topic MISSING (Feature Matrix ❌)
-**Current Status:** ❌ NOT STARTED (Redis DLQ exists but not Kafka DLT)
+**Current Status:** ⚠️ PARTIAL (2026-12-05) - Kafka DLT forwarding is implemented in `KafkaConfig`: exponential retry 1s/2s/4s then `DeadLetterPublishingRecoverer` forwards to `<topic>.DLT`; malformed/missing-tenant events are non-retryable. DLT accumulation alerting and manual replay (GAP-031) remain pending.
 **Business/Technical Risk:** Failed Kafka events lost after max retries
 
 **Required Implementation:**

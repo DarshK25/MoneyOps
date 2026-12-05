@@ -153,6 +153,22 @@ groups:
           summary: "High LLM error rate for {{ $labels.provider }}"
           description: "LLM provider {{ $labels.provider }} has error rate > 10% (current: {{ $value | humanizePercentage }})"
 
+      # RAG retrieval degraded
+      - alert: RAGRetrievalDegraded
+        expr: |
+          (
+            sum(rate(rag_retrieval_outcomes_total{outcome="degraded"}[5m]))
+            /
+            sum(rate(rag_retrieval_outcomes_total[5m]))
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: p1
+          category: ai
+        annotations:
+          summary: "RAG retrieval degraded"
+          description: "More than 10% of RAG retrievals are degraded for 10 minutes (current: {{ $value | humanizePercentage }})"
+
   # P2 Alerts - Warning level, investigate when convenient
   - name: p2_alerts
     interval: 5m
@@ -199,3 +215,19 @@ groups:
         annotations:
           summary: "Slow RAG retrieval performance"
           description: "P95 RAG retrieval latency > 3s for 15 minutes (current: {{ $value }}s)"
+
+      # RAG returning no grounded evidence
+      - alert: RAGEmptyResultRate
+        expr: |
+          (
+            sum(rate(rag_retrieval_outcomes_total{outcome="empty"}[15m]))
+            /
+            sum(rate(rag_retrieval_outcomes_total[15m]))
+          ) > 0.3
+        for: 15m
+        labels:
+          severity: p2
+          category: ai
+        annotations:
+          summary: "High RAG empty-result rate"
+          description: "More than 30% of RAG retrievals return no evidence for 15 minutes (current: {{ $value | humanizePercentage }})"

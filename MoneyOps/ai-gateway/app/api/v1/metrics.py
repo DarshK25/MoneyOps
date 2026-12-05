@@ -65,6 +65,31 @@ embedding_operations_total = Counter(
     ["operation"],
 )
 
+rag_retrieval_outcomes_total = Counter(
+    "rag_retrieval_outcomes_total",
+    "RAG retrieval outcomes",
+    ["outcome"],
+)
+
+rag_retrieval_candidates = Histogram(
+    "rag_retrieval_candidates",
+    "RAG candidate and kept chunk counts",
+    ["stage"],
+    buckets=[0, 1, 2, 3, 5, 8, 13, 21],
+)
+
+rag_top_score = Gauge(
+    "rag_top_score",
+    "Top RAG retrieval score",
+    ["stage"],
+)
+
+rag_rerank_score_delta = Histogram(
+    "rag_rerank_score_delta",
+    "Change in top score after lexical/MMR reranking",
+    buckets=[-0.5, -0.25, -0.1, 0, 0.1, 0.25, 0.5, 1.0],
+)
+
 # Agent Metrics
 agent_execution_total = Counter(
     "agent_execution_total",

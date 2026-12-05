@@ -139,6 +139,10 @@ class Settings(BaseSettings):
     RAG_TOP_K: int = 5
     RAG_MIN_SCORE: float = 0.25
     RAG_UPSERT_BATCH: int = 50
+    RAG_RERANK_ENABLED: bool = True
+    RAG_RERANK_CANDIDATE_MULTIPLIER: int = 3  # candidate pool = top_k * multiplier
+    RAG_RERANK_LEXICAL_WEIGHT: float = 0.35
+    RAG_RERANK_MMR_LAMBDA: float = 0.75
 
     # TTS / misc
     CARTESIA_API_KEY: Optional[str] = None
