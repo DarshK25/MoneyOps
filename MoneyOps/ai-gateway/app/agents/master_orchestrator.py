@@ -30,6 +30,7 @@ from app.agentos.identity import CEO_AGENT_IDENTITY
 from app.llm.multi_provider import llm_client
 from app.adapters.backend_adapter import get_backend_adapter
 from app.schemas.intents import Intent
+from app.quality import quality_pipeline
 from app.utils.logger import get_logger
 from app.utils.tracing import set_org_id
 
@@ -161,12 +162,15 @@ class MasterOrchestrator:
         self,
         user_message: str,
         conversation_history: Optional[List[Dict[str, Any]]] = None,
-    ) -> List[AgentRole]:
+    ):
         """
         Route the request through the LLM IntentClassifier (the real reasoning
         'brain' that lives in app/orchestration/), then map the classified
         Intent onto an executor role via INTENT_TO_ROLE. The keyword matcher is
         kept only as a last-resort safety net if classification fails outright.
+
+        Returns (roles, classification). ``classification`` is None when the
+        classifier could not be used.
         """
         try:
             from app.orchestration.intent_classifier import intent_classifier
@@ -184,10 +188,10 @@ class MasterOrchestrator:
                 role=role.value,
                 reasoning=(classification.reasoning or "")[:160],
             )
-            return [role]
+            return [role], classification
         except Exception as e:
             logger.error("intent_routing_error", error=str(e))
-            return [self._select_executor_fallback(user_message)]
+            return [self._select_executor_fallback(user_message)], None
 
     def _select_executor_fallback(self, user_message: str) -> AgentRole:
         msg = user_message.lower()
@@ -225,21 +229,51 @@ class MasterOrchestrator:
                               "good afternoon", "good evening", "greetings"}
             msg_lower = user_message.strip().lower().rstrip("?!.,")
             if msg_lower in greeting_words or (len(msg_lower.split()) <= 2 and msg_lower in greeting_words):
+                greeting_message = (
+                    "Hello! I'm your MoneyOps assistant. Ask me about revenue, invoices, "
+                    "clients, compliance, or cash flow."
+                )
+                greeting_contract = quality_pipeline.start(
+                    user_message=user_message,
+                    intent=None,
+                    org_id=context.get("org_id", ""),
+                    user_id=context.get("user_id"),
+                )
+                greeting_quality = quality_pipeline.finalize(
+                    contract=greeting_contract,
+                    records=[],
+                    message=greeting_message,
+                    primary_output={},
+                )
                 return {
                     "success": True,
-                    "message": "Hello! I'm your MoneyOps assistant. Ask me about revenue, invoices, clients, compliance, or cash flow.",
+                    "message": greeting_quality["message"],
                     "agent_type": "greeting",
                     "executor": None,
                     "data": {},
                     "execution_time_ms": 0,
                     "errors": [],
+                    "quality": greeting_quality["quality"],
                 }
 
-            executor_roles = await self._route_via_classifier(
+            executor_roles, classification = await self._route_via_classifier(
                 user_message, conversation_history
             )
             executor_role = executor_roles[0]
             execution_plan = executor_roles
+
+            contract = quality_pipeline.start(
+                user_message=user_message,
+                intent=getattr(classification, "intent", None),
+                org_id=context.get("org_id", ""),
+                user_id=context.get("user_id"),
+                metadata={
+                    "business_id": context.get("business_id", "1"),
+                    "session_id": context.get("session_id", "default"),
+                    "routing_confidence": getattr(classification, "confidence", None),
+                },
+            )
+            execution_records = []
 
             logger.info("execution_plan_created", plan=[r.value for r in execution_plan])
 
@@ -288,13 +322,20 @@ class MasterOrchestrator:
                 )
                 await message_bus.send(ceo_msg)
 
+                executor_started = time.time()
                 result_state = await executor.execute(state)
+                executor_duration_ms = int((time.time() - executor_started) * 1000)
                 state = result_state
                 state.iteration += 1
 
                 executor_output = state.agent_outputs.get(executor.name, {})
                 all_agent_outputs[executor.name] = executor_output
                 agents_run.append(executor.name)
+                execution_records.append(
+                    quality_pipeline.record_from_output(
+                        contract, executor.name, executor_output, executor_duration_ms
+                    )
+                )
 
                 state.user_request = original_request
 
@@ -324,15 +365,53 @@ class MasterOrchestrator:
                     "operation": "no_output"
                 }
 
+            # Bounded recovery: retry once, only for transient read-only failures.
+            if (
+                quality_pipeline.should_recover(contract, execution_records, primary_output)
+                and int(contract.metadata.get("recovery_attempts", 0)) < 1
+            ):
+                contract.metadata["recovery_attempts"] = 1
+                logger.info("quality_recovery_attempt", executor=primary_executor.name)
+                retry_state = ExecutionState(
+                    user_request=user_message,
+                    org_id=state.org_id,
+                    user_id=state.user_id,
+                    business_id=state.business_id,
+                    thread_id=state.thread_id,
+                    session_id=state.session_id,
+                    trace_id=state.trace_id,
+                    conversation_history=state.conversation_history,
+                )
+                retry_started = time.time()
+                try:
+                    retry_state = await primary_executor.execute(retry_state)
+                except Exception as retry_error:
+                    retry_state.errors.append(str(retry_error))
+                retry_duration_ms = int((time.time() - retry_started) * 1000)
+                retry_output = retry_state.agent_outputs.get(primary_executor.name, {})
+                execution_records.append(
+                    quality_pipeline.record_from_output(
+                        contract, primary_executor.name, retry_output, retry_duration_ms
+                    )
+                )
+                if retry_output.get("success"):
+                    primary_output = retry_output
+                    all_agent_outputs[primary_executor.name] = retry_output
+
             cross_agent_data = {}
             if len(agents_run) > 1:
                 for agent_name, output in all_agent_outputs.items():
                     if agent_name != primary_executor.name and output:
                         cross_agent_data[agent_name] = output.get("response") or output
 
+            base_message = (
+                primary_output.get("response")
+                or primary_output.get("message")
+                or "I wasn't able to complete that request."
+            )
             response = {
                 "success": not errors and primary_output.get("success", True),
-                "message": primary_output.get("response") or primary_output.get("message") or "I wasn't able to complete that request.",
+                "message": base_message,
                 "agent_type": executor_role.value,
                 "executor": primary_executor.name,
                 "data": primary_output,
@@ -342,6 +421,23 @@ class MasterOrchestrator:
                 "execution_time_ms": int((time.time() - start_time) * 1000),
                 "errors": errors + state.errors,
             }
+
+            # Verify every requirement independently, evaluate the response, and
+            # rewrite it if it overstates what was actually completed.
+            quality_result = quality_pipeline.finalize(
+                contract=contract,
+                records=execution_records,
+                message=base_message,
+                primary_output=primary_output,
+                outputs_by_agent=all_agent_outputs,
+            )
+            response["message"] = quality_result["message"]
+            response["quality"] = quality_result["quality"]
+            response["success"] = bool(
+                response["success"] and quality_result["quality"]["verification_status"]
+                in ("verified", "partial")
+                and not quality_result["quality"]["evaluation"]["blocking_issues"]
+            )
 
             await audit_registry.record(
                 agent_name="ceo_orchestrator",

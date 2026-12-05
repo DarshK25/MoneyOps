@@ -15,6 +15,7 @@ from enum import Enum
 from dataclasses import dataclass, field
 import asyncio
 import json
+import re
 import time
 from datetime import datetime, timedelta
 
@@ -36,6 +37,12 @@ from app.agentos.identity import (
     GROWTH_AGENT_IDENTITY, CEO_AGENT_IDENTITY,
 )
 from app.agents.activity_stream import activity_stream, ActivityType, Priority
+from app.agents.finance_analytics import (
+    analyze_client_revenue,
+    detect_period_hint,
+    detect_top_n,
+    render_analysis,
+)
 from app.middleware.agent_rate_limiter import check_executor_concurrency, release_executor_slot
 from app.utils.tracing import get_trace_id, set_org_id, set_trace_id
 
@@ -420,18 +427,56 @@ class FinanceExecutor(BaseExecutor):
         return state
 
     def _classify_action(self, user_request: str) -> str:
-        if any(w in user_request for w in ["create invoice", "new invoice", "add invoice"]):
+        text = (user_request or "").lower()
+        if re.search(r"\b(create|make|generate|raise|issue|add)\b.{0,40}\binvoice\b", text):
             return "create invoice"
-        elif any(w in user_request for w in ["record payment", "mark paid", "payment received"]):
+        if re.search(r"\b(record|mark)\b.{0,40}\b(payment|paid)\b", text) or "payment received" in text:
             return "record payment"
-        elif any(w in user_request for w in ["record expense", "add expense", "spent"]):
+        if re.search(r"\b(record|add)\b.{0,40}\bexpense\b", text) or re.search(r"\bspent\b", text):
             return "record expense"
-        elif any(w in user_request for w in ["balance", "cash position", "how much", "revenue", "profit", "financial", "earnings", "income"]):
+        if self._is_client_revenue_request(user_request):
+            return "client revenue analysis"
+        if any(w in text for w in ["balance", "cash position", "how much", "revenue", "profit", "financial", "earnings", "income"]):
             return "check balance"
-        elif any(w in user_request for w in ["invoice", "pending", "overdue", "due"]):
+        if any(w in text for w in ["invoice", "pending", "overdue", "due"]):
             return "query invoices"
-        else:
-            return "financial summary"
+        return "financial summary"
+
+    @staticmethod
+    def _is_client_revenue_request(user_request: str) -> bool:
+        text = (user_request or "").lower()
+        mentions_client = any(
+            w in text for w in ["client", "customer", "account"]
+        )
+        mentions_revenue = any(
+            w in text
+            for w in [
+                "revenue",
+                "sales",
+                "top clients",
+                "top customers",
+                "compare",
+                "declined",
+                "declining",
+                "contribution",
+                "by client",
+            ]
+        )
+        analysis_signal = any(
+            w in text
+            for w in [
+                "top",
+                "compare",
+                "last quarter",
+                "previous quarter",
+                "this quarter",
+                "declin",
+                "which clients",
+                "by revenue",
+                "revenue by client",
+            ]
+        )
+        return mentions_client and mentions_revenue and analysis_signal
 
     def _get_handler(self, action: str):
         handlers = {
@@ -440,6 +485,7 @@ class FinanceExecutor(BaseExecutor):
             "record expense": self._record_expense,
             "check balance": self._check_balance,
             "query invoices": self._query_invoices,
+            "client revenue analysis": self._client_revenue_analysis,
             "financial summary": self._get_financial_summary,
         }
         return handlers.get(action, self._get_financial_summary)
@@ -648,6 +694,58 @@ Return JSON:
             return {"success": True, "operation": "invoice_query", "response": resp}
         except Exception as e:
             return {"success": False, "response": f"Error: {str(e)}"}
+
+    async def _client_revenue_analysis(self, state: ExecutionState) -> Dict[str, Any]:
+        """Deterministic, grounded quarter/month-over-period client revenue analysis."""
+        try:
+            invoices_resp = await self.backend._request(
+                "GET", "/api/invoices", org_id=state.org_id, user_id=state.user_id
+            )
+            if not invoices_resp.success:
+                return {
+                    "success": False,
+                    "operation": "client_revenue_analysis",
+                    "response": "I couldn't fetch your invoices right now, so I can't produce a reliable client revenue analysis.",
+                }
+
+            invoices = self._items(invoices_resp.data)
+            period_hint = detect_period_hint(state.user_request)
+            top_n = detect_top_n(state.user_request, default=5)
+            analysis = analyze_client_revenue(
+                invoices, period_hint=period_hint, top_n=top_n
+            )
+            response_text = render_analysis(analysis, top_n=top_n)
+
+            self.share_context_with("client_revenue_analysis", analysis, state)
+
+            result: Dict[str, Any] = {
+                "success": bool(analysis["capabilities"].get("retrieved")),
+                "operation": "client_revenue_analysis",
+                "response": response_text,
+                "analysis_type": analysis["analysis_type"],
+                "periods": analysis["periods"],
+                "top_clients": analysis["top_clients"],
+                "declining_clients": analysis["declining_clients"],
+                "growing_clients": analysis["growing_clients"],
+                "totals": analysis["totals"],
+                "recommendations": analysis["recommendations"],
+                "assumptions": analysis["assumptions"],
+                "data_quality": analysis["data_quality"],
+                "capabilities": analysis["capabilities"],
+            }
+            return result
+        except Exception as e:
+            logger.error(
+                "client_revenue_analysis_error",
+                error=str(e),
+                org_id=state.org_id,
+                trace_id=get_trace_id(),
+            )
+            return {
+                "success": False,
+                "operation": "client_revenue_analysis",
+                "response": f"I couldn't complete the client revenue analysis: {str(e)}",
+            }
 
     async def _get_financial_summary(self, state: ExecutionState) -> Dict[str, Any]:
         try:

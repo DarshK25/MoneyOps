@@ -13,6 +13,7 @@ from app.agents.heartbeat import heartbeat_scheduler
 from app.agents.activity_stream import activity_stream
 from app.agents.base_executor import FinanceExecutor, ComplianceExecutor, CollectionsExecutor, TReDSExecutor
 from app.agents.growth import GrowthExecutor
+from app.quality import trace_store
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -44,6 +45,7 @@ class AgentResponseModel(BaseModel):
     goal_aligned: Optional[bool] = None
     goal_progress_pct: Optional[float] = None
     cross_agent_data: Optional[Dict[str, Any]] = None
+    quality: Optional[Dict[str, Any]] = None
 
 
 @router.post("/chat", response_model=AgentResponseModel)
@@ -94,6 +96,7 @@ async def chat_with_agent(request: AgentRequest):
         goal_aligned=result.get("goal_aligned"),
         goal_progress_pct=result.get("goal_progress_pct"),
         cross_agent_data=result.get("cross_agent_data"),
+        quality=result.get("quality"),
         iterations=0,
         errors=result.get("errors", []),
         ui_event={
@@ -143,6 +146,23 @@ async def generate_morning_briefing(org_id: str = Query(...), user_id: Optional[
 async def generate_evening_summary(org_id: str = Query(...), user_id: Optional[str] = Query(None)):
     """Generate CEO evening summary for one organization."""
     return await master_orchestrator.generate_evening_summary(org_id=org_id, user_id=user_id)
+
+
+@router.get("/trace/{task_id}")
+async def get_quality_trace(task_id: str):
+    """Inspect the full execution trace for a request (intent -> ... -> response)."""
+    trace = trace_store.get(task_id)
+    if not trace:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    return trace.to_dict()
+
+
+@router.get("/traces")
+async def get_recent_traces(
+    org_id: Optional[str] = None, limit: int = Query(default=20, ge=1, le=100)
+):
+    """Recent execution traces for observability dashboards."""
+    return {"traces": trace_store.recent(org_id=org_id, limit=limit)}
 
 
 @router.get("/activity")
