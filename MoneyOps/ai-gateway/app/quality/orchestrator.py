@@ -131,22 +131,24 @@ class QualityPipeline:
         records: List[ToolExecutionRecord],
         primary_output: Dict[str, Any],
         outputs_by_agent: Optional[Dict[str, Dict[str, Any]]] = None,
+        message: Optional[str] = None,
     ):
+        assessed_message = (
+            message
+            if message is not None
+            else str(primary_output.get("response") or primary_output.get("message") or "")
+        )
         verification = self.verifier.verify(
             contract=contract,
             records=records,
             primary_output=primary_output,
             outputs_by_agent=outputs_by_agent,
-            message=str(
-                primary_output.get("response") or primary_output.get("message") or ""
-            ),
+            message=assessed_message,
         )
         evaluation = self.evaluator.evaluate(
             contract=contract,
             verification=verification,
-            message=str(
-                primary_output.get("response") or primary_output.get("message") or ""
-            ),
+            message=assessed_message,
             records=records,
             primary_output=primary_output,
         )

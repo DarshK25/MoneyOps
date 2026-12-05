@@ -73,6 +73,7 @@ class VoiceProcessor:
                 "org_uuid": context.org_uuid,
                 "user_id": context.user_id,
                 "business_id": normalize_business_id(context.business_id),
+                "is_voice": True,
             }
 
             # Get conversation history

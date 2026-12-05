@@ -30,7 +30,7 @@ from app.agentos.identity import CEO_AGENT_IDENTITY
 from app.llm.multi_provider import llm_client
 from app.adapters.backend_adapter import get_backend_adapter
 from app.schemas.intents import Intent
-from app.quality import quality_pipeline
+from app.quality import quality_pipeline, response_synthesizer, trace_store
 from app.utils.logger import get_logger
 from app.utils.tracing import set_org_id
 
@@ -409,9 +409,54 @@ class MasterOrchestrator:
                 or primary_output.get("message")
                 or "I wasn't able to complete that request."
             )
+
+            synthesis = await response_synthesizer.synthesize(
+                user_message=user_message,
+                contract=contract,
+                primary_output=primary_output,
+                deterministic_message=base_message,
+                cross_agent_data=cross_agent_data or None,
+                conversation_history=conversation_history,
+                is_voice=bool(context.get("is_voice")),
+            )
+            selected_message = synthesis["message"] or base_message
+
+            if synthesis["used_llm"]:
+                _, synthesis_evaluation = quality_pipeline.assess(
+                    contract=contract,
+                    records=execution_records,
+                    primary_output=primary_output,
+                    outputs_by_agent=all_agent_outputs,
+                    message=selected_message,
+                )
+                ungrounded = any(
+                    finding.dimension == "factual_groundedness" and not finding.passed
+                    for finding in synthesis_evaluation.findings
+                )
+                if synthesis_evaluation.blocking_issues or ungrounded:
+                    synthesis["used_llm"] = False
+                    synthesis["fallback_reason"] = (
+                        "ungrounded_figures" if ungrounded else "blocking_quality_issue"
+                    )
+                    selected_message = base_message
+
+            synthesis_trace = trace_store.get(contract.task_id)
+            if synthesis_trace:
+                trace_store.record_event(
+                    synthesis_trace,
+                    stage="synthesis",
+                    name="response_synthesized",
+                    status="llm" if synthesis["used_llm"] else "fallback",
+                    data={
+                        "used_llm": synthesis["used_llm"],
+                        "fallback_reason": synthesis.get("fallback_reason"),
+                        "chars": len(selected_message),
+                    },
+                )
+
             response = {
                 "success": not errors and primary_output.get("success", True),
-                "message": base_message,
+                "message": selected_message,
                 "agent_type": executor_role.value,
                 "executor": primary_executor.name,
                 "data": primary_output,
@@ -427,9 +472,10 @@ class MasterOrchestrator:
             quality_result = quality_pipeline.finalize(
                 contract=contract,
                 records=execution_records,
-                message=base_message,
+                message=selected_message,
                 primary_output=primary_output,
                 outputs_by_agent=all_agent_outputs,
+                extra={"synthesis": synthesis},
             )
             response["message"] = quality_result["message"]
             response["quality"] = quality_result["quality"]
