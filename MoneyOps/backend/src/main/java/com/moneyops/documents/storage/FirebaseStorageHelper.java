@@ -5,6 +5,7 @@ import com.google.cloud.storage.HttpMethod;
 import com.google.cloud.storage.Storage;
 import com.google.cloud.storage.StorageException;
 import com.google.cloud.storage.StorageOptions;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,7 @@ public class FirebaseStorageHelper {
     @Value("${FIREBASE_SIGNED_URL_TTL_MINUTES:30}")
     private long signedUrlTtlMinutes;
 
+    @CircuitBreaker(name = "firebaseStorage", fallbackMethod = "uploadFallback")
     public UploadResult upload(String orgId, String documentId, MultipartFile file) {
         if (bucketName == null || bucketName.isBlank()) {
             throw new IllegalStateException("FIREBASE_STORAGE_BUCKET is not configured");
@@ -47,6 +49,11 @@ public class FirebaseStorageHelper {
         } catch (StorageException exception) {
             throw new RuntimeException("Failed to upload file to Firebase Storage", exception);
         }
+    }
+
+    private UploadResult uploadFallback(
+            String orgId, String documentId, MultipartFile file, Exception cause) {
+        throw new RuntimeException("Document storage is temporarily unavailable", cause);
     }
 
     public String generateSignedUrl(String firebasePath) {

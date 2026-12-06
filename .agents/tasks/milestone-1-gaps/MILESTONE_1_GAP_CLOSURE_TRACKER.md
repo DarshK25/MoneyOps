@@ -1252,7 +1252,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-020: Circuit Breakers in Backend Services
 **Category:** P1 - Reliability
 **Original Finding:** Circuit breakers PARTIAL (API Gateway only, backend services lack CB) (Feature Matrix ⚠️)
-**Current Status:** ⚠️ PARTIALLY COMPLETE (API Gateway has Resilience4j, backend does not)
+**Current Status:** ⚠️ ✅ COMPLETE (2026-12-05) - Added Resilience4j + AOP to the backend. Razorpay order creation, SMTP email delivery, and Firebase Storage uploads are wrapped with named circuit breakers (50% failure threshold, 20-call window, 30s open state, 3 half-open probes, health indicators). Fallbacks surface degraded-mode errors; actuator exposes `/actuator/circuitbreakers` and Micrometer publishes circuit state metrics. AI Gateway already had Resilience4j.
 **Business/Technical Risk:** Backend service calls to external services (LLM, payment gateway) lack circuit breakers → cascading failures
 
 **Required Implementation:**

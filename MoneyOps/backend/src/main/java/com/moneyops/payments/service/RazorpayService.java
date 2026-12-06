@@ -6,6 +6,7 @@ import com.moneyops.shared.exceptions.BusinessRuleException;
 import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
 import com.razorpay.Utils;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +24,7 @@ public class RazorpayService {
     @Value("${RAZORPAY_KEY_SECRET:}")
     private String keySecret;
 
+    @CircuitBreaker(name = "razorpay", fallbackMethod = "createOrderFallback")
     public RazorpayOrderResponse createOrder(CreateOrderRequest request) {
         if (razorpayClient == null) {
             throw new BusinessRuleException("Razorpay not configured");
@@ -51,6 +53,14 @@ public class RazorpayService {
         } catch (Exception e) {
             throw new BusinessRuleException("Failed to create Razorpay order: " + e.getMessage(), e);
         }
+    }
+
+    private RazorpayOrderResponse createOrderFallback(CreateOrderRequest request, Exception cause) {
+        if (cause instanceof BusinessRuleException businessRuleException) {
+            throw businessRuleException;
+        }
+        throw new BusinessRuleException(
+                "Razorpay is temporarily unavailable. Please retry shortly.", cause);
     }
 
     public boolean verifyPayment(String orderId, String paymentId, String signature) {
