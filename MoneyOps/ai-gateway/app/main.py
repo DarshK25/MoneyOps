@@ -3,14 +3,13 @@ MoneyOps AI Gateway - Main FastAPI Application
 """
 import time
 import asyncio
-from typing import Dict, Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 
-from app.config import settings
+from app.config import filter_cors_origins, parse_cors_origins, settings
 from app.utils.logger import get_logger
 from app.utils.tracing import set_org_id, set_trace_id
 from app.utils.otel_config import setup_opentelemetry
@@ -135,11 +134,10 @@ except Exception as e:
     logger.warning("opentelemetry_initialization_failed", error=str(e))
 
 # CORS
-_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "http://127.0.0.1:5173",
-]
+_ALLOWED_ORIGINS = filter_cors_origins(
+    parse_cors_origins(settings.CORS_ALLOWED_ORIGINS),
+    settings.ENVIRONMENT,
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -232,13 +230,13 @@ async def global_exception_handler(request: Request, exc: Exception):
 # ============================================================================
 # Include Routers
 # ============================================================================
-from app.api.v1 import health
+from app.api.v1 import health  # noqa: E402
 app.include_router(health.router, prefix="/api/v1", tags=["Health"])
 
-from app.api.v1 import voice
+from app.api.v1 import voice  # noqa: E402
 app.include_router(voice.router, prefix="/api/v1", tags=["Voice"])
 
-from app.api.v1 import agent
+from app.api.v1 import agent  # noqa: E402
 if limiter:
     agent.router.limiter = limiter
 app.include_router(agent.router, prefix="/api/v1", tags=["Agent"])

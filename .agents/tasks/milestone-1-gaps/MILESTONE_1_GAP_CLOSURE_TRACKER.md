@@ -1990,7 +1990,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-049: CORS Production Origins
 **Category:** P2 - Security
 **Original Finding:** CORS localhost origins only (Architecture Inventory)
-**Current Status:** ⚠️ PARTIALLY COMPLETE (CORS enabled for localhost, not production)
+**Current Status:** ✅ COMPLETE (2026-12-05) - Backend and AI Gateway read `CORS_ALLOWED_ORIGINS` (comma-separated) instead of hardcoding localhost; credentialed wildcard is rejected; production/prod filters out localhost/127.0.0.1 so it fails closed until real origins are configured. Unit-tested in both services.
 **Business/Technical Risk:** MEDIUM (production frontend cannot access backend if CORS not configured)
 
 **Required Implementation:**

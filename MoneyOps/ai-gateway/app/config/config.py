@@ -14,8 +14,8 @@ from dotenv import load_dotenv as _load_dotenv
 _ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
 _load_dotenv(dotenv_path=_ROOT_ENV, override=True)
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict  # noqa: E402
+from pydantic import model_validator  # noqa: E402
 
 
 class Settings(BaseSettings):
@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # Server
     HOST: str = "0.0.0.0"
     PORT: int = 8001
+    CORS_ALLOWED_ORIGINS: str = (
+        "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"
+    )
 
     # LLM Providers
     GROQ_API_KEY: str
@@ -172,6 +175,27 @@ def require_groq_key():
     """
     if not settings.GROQ_API_KEY:
         raise RuntimeError("GROQ_API_KEY is required")
+
+
+def parse_cors_origins(raw: str) -> list[str]:
+    """Parse a comma-separated CORS allowlist and reject credentialed wildcards."""
+    origins = [origin.strip() for origin in (raw or "").split(",") if origin.strip()]
+    if "*" in origins:
+        raise ValueError(
+            "CORS_ALLOWED_ORIGINS cannot contain '*' when credentials are enabled"
+        )
+    return origins
+
+
+def filter_cors_origins(origins: list[str], environment: str) -> list[str]:
+    """Drop loopback origins outside development so production fails closed."""
+    if (environment or "").lower() in {"production", "prod"}:
+        return [
+            origin
+            for origin in origins
+            if "localhost" not in origin and "127.0.0.1" not in origin
+        ]
+    return origins
 
 
 # Convenience function
