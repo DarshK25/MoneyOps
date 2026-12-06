@@ -1703,7 +1703,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-036: Agent Count Clarification (12 vs 6)
 **Category:** P2 - Documentation Accuracy
 **Original Finding:** 12 agents claim CONTRADICTED (Resume Claim Audit #4, only 6 agents found)
-**Current Status:** ❌ CONTRADICTION (audit found 6, claim says 12)
+**Current Status:** ✅ COMPLETE (2026-12-05) - `docs/AGENT_INVENTORY.md` defines the runtime count as 1 orchestrator + 5 executors = 6 agents, lists each role/module, separates the 23 files in `app/agents/` into runtime helpers vs legacy unwired modules, and gives approved portfolio phrasing that avoids the “12 agents” claim.
 **Business/Technical Risk:** LOW (documentation inaccuracy, misleading resume claim)
 
 **Required Implementation:**
