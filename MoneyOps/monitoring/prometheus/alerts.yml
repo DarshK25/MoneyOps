@@ -13,6 +13,7 @@ groups:
         annotations:
           summary: "Service {{ $labels.job }} is down"
           description: "{{ $labels.job }} on {{ $labels.instance }} has been down for more than 1 minute."
+          runbook: "docs/runbooks/service-down.md"
 
       # High error rate
       - alert: HighErrorRate
@@ -29,6 +30,7 @@ groups:
         annotations:
           summary: "High error rate on {{ $labels.service }}"
           description: "{{ $labels.service }} has error rate > 5% for 5 minutes (current: {{ $value | humanizePercentage }})"
+          runbook: "docs/runbooks/high-error-rate.md"
 
       # Database connection pool exhausted
       - alert: DatabaseConnectionPoolExhausted
@@ -43,6 +45,7 @@ groups:
         annotations:
           summary: "Database connection pool near exhaustion"
           description: "Connection pool usage > 90% for 2 minutes on {{ $labels.service }} (current: {{ $value | humanizePercentage }})"
+          runbook: "docs/runbooks/database-connection-failure.md"
 
       # Outbox publishing lag
       - alert: OutboxPublishingLag
@@ -67,6 +70,7 @@ groups:
         annotations:
           summary: "Kafka dead-letter message on {{ $labels.topic }}"
           description: "Topic {{ $labels.topic }} received {{ $value }} message(s) in the last 10 minutes; inspect and replay after fixing the consumer."
+          runbook: "docs/runbooks/kafka-lag-and-dlt.md"
 
       # Kafka consumer lag
       - alert: KafkaConsumerLag
@@ -78,6 +82,7 @@ groups:
         annotations:
           summary: "Kafka consumer lag critical"
           description: "Consumer group {{ $labels.group }} has lag > 100 messages on topic {{ $labels.topic }} (current: {{ $value }})"
+          runbook: "docs/runbooks/kafka-lag-and-dlt.md"
 
   # P1 Alerts - Important issues requiring attention within hours
   - name: p1_alerts
@@ -165,6 +170,7 @@ groups:
         annotations:
           summary: "High LLM error rate for {{ $labels.provider }}"
           description: "LLM provider {{ $labels.provider }} has error rate > 10% (current: {{ $value | humanizePercentage }})"
+          runbook: "docs/runbooks/llm-provider-outage.md"
 
       # High agent execution error rate
       - alert: HighAgentExecutionErrorRate
@@ -181,6 +187,7 @@ groups:
         annotations:
           summary: "High agent execution error rate for {{ $labels.agent_type }}"
           description: "Agent {{ $labels.agent_type }} has error rate > 10% for 10 minutes (current: {{ $value | humanizePercentage }})"
+          runbook: "docs/runbooks/llm-provider-outage.md"
 
       # RAG retrieval degraded
       - alert: RAGRetrievalDegraded
@@ -286,6 +293,7 @@ groups:
         annotations:
           summary: "Redis queue backlog on {{ $labels.queue }}"
           description: "Queue {{ $labels.queue }} has {{ $value }} jobs for 10 minutes (DLQ should be empty; main queues warn above 100)."
+          runbook: "docs/runbooks/redis-queue-backlog.md"
 
       # RAG returning no grounded evidence
       - alert: RAGEmptyResultRate
