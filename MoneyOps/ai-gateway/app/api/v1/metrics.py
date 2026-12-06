@@ -46,6 +46,16 @@ llm_invocation_duration_seconds = Histogram(
     ["provider", "model"],
 )
 
+llm_calls_in_flight = Gauge(
+    "llm_calls_in_flight",
+    "LLM calls currently executing inside the bulkhead",
+)
+
+llm_bulkhead_queue_depth = Gauge(
+    "llm_bulkhead_queue_depth",
+    "LLM calls waiting for a bulkhead slot",
+)
+
 # RAG Metrics
 rag_query_total = Counter(
     "rag_query_total",

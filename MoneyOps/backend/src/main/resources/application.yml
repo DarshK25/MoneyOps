@@ -35,8 +35,8 @@ spring:
     password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 5
-      minimum-idle: 2
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
       connection-timeout: 10000
 
   flyway:
@@ -90,6 +90,12 @@ spring:
     host: ${REDIS_HOST:localhost}
     port: ${REDIS_PORT:6379}
     timeout: 2000
+    lettuce:
+      pool:
+        max-active: ${REDIS_POOL_MAX_ACTIVE:10}
+        max-idle: 10
+        min-idle: 2
+        max-wait: 2000ms
     queues:
       enabled: true
       poll-timeout: ${REDIS_POLL_TIMEOUT:5}

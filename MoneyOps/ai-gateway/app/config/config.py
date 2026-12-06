@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = 2000
     LLM_TIMEOUT: int = 30
     LLM_MAX_RETRIES: int = 3
+    # Bulkhead: cap concurrent outbound LLM calls so one slow provider cannot
+    # consume the whole event loop / connection pool.
+    LLM_MAX_CONCURRENT_REQUESTS: int = 10
 
     # Backend Services
     BACKEND_BASE_URL: str = "http://127.0.0.1:8002"

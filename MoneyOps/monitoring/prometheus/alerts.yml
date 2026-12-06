@@ -310,3 +310,15 @@ groups:
         annotations:
           summary: "High RAG empty-result rate"
           description: "More than 30% of RAG retrievals return no evidence for 15 minutes (current: {{ $value | humanizePercentage }})"
+
+      # LLM bulkhead saturated
+      - alert: LLMBulkheadSaturated
+        expr: llm_bulkhead_queue_depth > 20
+        for: 10m
+        labels:
+          severity: p2
+          category: ai
+        annotations:
+          summary: "LLM bulkhead queue is backing up"
+          description: "More than 20 LLM calls have waited for a bulkhead slot for 10 minutes (current: {{ $value }}). Raise LLM_MAX_CONCURRENT_REQUESTS or add capacity."
+          runbook: "docs/runbooks/llm-provider-outage.md"

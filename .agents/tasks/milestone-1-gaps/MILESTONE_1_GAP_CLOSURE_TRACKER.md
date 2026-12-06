@@ -1989,8 +1989,24 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-048: Bulkheading (Thread Pool Isolation)
 **Category:** P2 - Reliability
 **Original Finding:** Bulkheading MISSING (Feature Matrix ❌)
-**Current Status:** ❌ NOT STARTED
+**Current Status:** ✅ COMPLETE (2026-12-06)
 **Business/Technical Risk:** MEDIUM (slow LLM API calls can block all threads → cascading failure)
+
+**Implementation Notes (2026-12-06):**
+- AI Gateway: added `LLM_MAX_CONCURRENT_REQUESTS` (default 10) and an
+  `asyncio.Semaphore` bulkhead around every provider call in
+  `app/llm/multi_provider.py`. Excess calls queue instead of piling up on the
+  event loop; slots are released on success, error, or cancellation.
+- Exposed `llm_calls_in_flight` and `llm_bulkhead_queue_depth` gauges plus
+  per-provider `llm_invocation_total`, `llm_invocation_errors_total`, and
+  `llm_invocation_duration_seconds` (previously defined but never recorded).
+- Added `LLMBulkheadSaturated` alert (queue > 20 for 10m) and an "LLM Bulkhead"
+  panel to Grafana `07-ai-rag`.
+- Backend: Hikari pool raised to 20 (`DB_POOL_MAX_SIZE`, min idle 5) and Lettuce
+  pool bounded to 10 (`REDIS_POOL_MAX_ACTIVE`) with `commons-pool2`; both are
+  isolated from the LLM provider pool.
+- Tests: `tests/test_llm_bulkhead.py` covers concurrency cap, slot release on
+  error, and queued-waiter accounting (3 pass); backend compiles.
 
 **Required Implementation:**
 1. Implement thread pool isolation for external service calls:

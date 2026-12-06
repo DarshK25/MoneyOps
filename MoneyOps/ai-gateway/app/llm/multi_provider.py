@@ -8,19 +8,14 @@ Provider Capabilities:
 - Gemini: 1M token context window, best for long documents/analysis
 - GitHub Models: SOTA models (GPT-4o, Claude), best for complex reasoning
 """
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List, Dict, Any
 import json
 import re
 import asyncio
 import httpx
+from contextlib import asynccontextmanager
 from enum import Enum
 from dataclasses import dataclass, field
-from tenacity import (
-    retry,
-    stop_after_attempt,
-    wait_exponential,
-    retry_if_exception_type,
-)
 from app.config import Settings
 from app.utils.logger import get_logger
 
@@ -66,7 +61,72 @@ class MultiProviderClient:
         self.providers: Dict[str, Dict[str, Any]] = {}
         self.capabilities: Dict[str, ProviderCapability] = {}
         self._http_client = httpx.AsyncClient(timeout=30.0)
+        max_concurrent = max(1, int(settings.LLM_MAX_CONCURRENT_REQUESTS))
+        self._llm_bulkhead = asyncio.Semaphore(max_concurrent)
+        self._llm_active = 0
+        self._llm_waiting = 0
         self._setup_providers()
+
+    def _record_bulkhead_metrics(self):
+        try:
+            from app.api.v1.metrics import (
+                llm_bulkhead_queue_depth,
+                llm_calls_in_flight,
+            )
+
+            llm_calls_in_flight.set(self._llm_active)
+            llm_bulkhead_queue_depth.set(self._llm_waiting)
+        except Exception:
+            # Metrics must never break the LLM path (e.g. during unit tests).
+            pass
+
+    def _record_llm_metrics(
+        self,
+        provider_name: str,
+        model: str,
+        duration_ms: float,
+        error_type: Optional[str] = None,
+    ):
+        try:
+            from app.api.v1.metrics import (
+                llm_invocation_duration_seconds,
+                llm_invocation_errors_total,
+                llm_invocation_total,
+            )
+
+            if error_type:
+                llm_invocation_errors_total.labels(
+                    provider=provider_name, error_type=error_type
+                ).inc()
+            else:
+                llm_invocation_total.labels(
+                    provider=provider_name, model=model
+                ).inc()
+                llm_invocation_duration_seconds.labels(
+                    provider=provider_name, model=model
+                ).observe(duration_ms / 1000.0)
+        except Exception:
+            pass
+
+    @asynccontextmanager
+    async def _bulkhead_slot(self, provider_name: str):
+        """Bound concurrent provider calls; queue the rest instead of piling up."""
+        self._llm_waiting += 1
+        self._record_bulkhead_metrics()
+        acquired = False
+        try:
+            async with self._llm_bulkhead:
+                acquired = True
+                self._llm_waiting -= 1
+                self._llm_active += 1
+                self._record_bulkhead_metrics()
+                yield
+        finally:
+            if acquired:
+                self._llm_active -= 1
+            else:
+                self._llm_waiting -= 1
+            self._record_bulkhead_metrics()
         
     def _setup_providers(self):
         """Configure all available providers with their capabilities"""
@@ -291,6 +351,11 @@ class MultiProviderClient:
                         use_complex=use_complex_model,
                     )
                     _call_duration = (_time.time() - _call_start) * 1000
+                    self._record_llm_metrics(
+                        provider_name,
+                        result.get("model", "unknown"),
+                        _call_duration,
+                    )
 
                     logger.info(
                         "llm_completion_success",
@@ -319,7 +384,17 @@ class MultiProviderClient:
 
                 except Exception as e:
                     error_str = str(e).lower()
-                    if any(s in error_str for s in ("429", "rate", "503", "quota", "overloaded")):
+                    is_rate_limited = any(
+                        s in error_str
+                        for s in ("429", "rate", "503", "quota", "overloaded")
+                    )
+                    self._record_llm_metrics(
+                        provider_name,
+                        "unknown",
+                        (_time.time() - _call_start) * 1000,
+                        error_type="rate_limit" if is_rate_limited else "error",
+                    )
+                    if is_rate_limited:
                         logger.warning(
                             "llm_rate_limit",
                             provider=provider_name,
@@ -367,20 +442,20 @@ class MultiProviderClient:
         use_complex: bool,
     ) -> Dict[str, Any]:
         """Call specific provider"""
-        
-        if provider_name == "gemini":
-            return await self._call_gemini(
-                messages, temperature, max_tokens, response_format, use_complex
-            )
-        elif provider_name == "github":
-            return await self._call_openai_compatible(
-                provider_name, messages, temperature, max_tokens, response_format, use_complex
-            )
-        else:
-            # Groq, Cerebras (OpenAI-compatible)
-            return await self._call_openai_compatible(
-                provider_name, messages, temperature, max_tokens, response_format, use_complex
-            )
+        async with self._bulkhead_slot(provider_name):
+            if provider_name == "gemini":
+                return await self._call_gemini(
+                    messages, temperature, max_tokens, response_format, use_complex
+                )
+            elif provider_name == "github":
+                return await self._call_openai_compatible(
+                    provider_name, messages, temperature, max_tokens, response_format, use_complex
+                )
+            else:
+                # Groq, Cerebras (OpenAI-compatible)
+                return await self._call_openai_compatible(
+                    provider_name, messages, temperature, max_tokens, response_format, use_complex
+                )
             
     async def _call_openai_compatible(
         self,
@@ -609,7 +684,6 @@ def get_langchain_llm(provider: str = "groq"):
 def _add_langchain_method():
     import langchain_groq
     import langchain_anthropic
-    from langchain_openai import ChatOpenAI
 
     def get_langchain_llm(self, provider: str = "groq"):
         """Get LangChain-compatible LLM for LangGraph."""

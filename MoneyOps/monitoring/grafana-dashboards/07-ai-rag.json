@@ -340,6 +340,39 @@
       ],
       "title": "RAG Candidate Funnel",
       "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "palette-classic"},
+          "custom": {
+            "axisLabel": "Calls",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "unit": "short"
+        }
+      },
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 40},
+      "id": 12,
+      "targets": [
+        {
+          "expr": "llm_calls_in_flight",
+          "legendFormat": "in flight",
+          "refId": "A"
+        },
+        {
+          "expr": "llm_bulkhead_queue_depth",
+          "legendFormat": "queued",
+          "refId": "B"
+        }
+      ],
+      "title": "LLM Bulkhead",
+      "type": "timeseries"
     }
   ],
   "refresh": "10s",
