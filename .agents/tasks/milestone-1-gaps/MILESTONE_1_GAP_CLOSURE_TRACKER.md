@@ -1746,7 +1746,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-038: Kafka Topic Inventory
 **Category:** P2 - Architecture Documentation
 **Original Finding:** Kafka topics not enumerated (Architecture Inventory)
-**Current Status:** ❌ NOT STARTED (topics auto-created, not documented)
+**Current Status:** ✅ COMPLETE (2026-12-05) - `docs/KAFKA_TOPICS.md` enumerates the 4 domain event topics (partitions, producers, consumer groups, event types), 4 DLT companions, 2 reserved topics, retention, envelope format, retry/DLT policy, and operational commands. Code reference: `config/KafkaConfig.java`.
 **Business/Technical Risk:** LOW (architecture documentation incomplete)
 
 **Required Implementation:**
