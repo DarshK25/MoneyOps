@@ -680,6 +680,56 @@ db.invoices.aggregate([
 
 ---
 
+### Scenario 5: Ransomware or Compromised Credentials
+
+**Symptoms:**
+- Unexpected mass deletes/encryption, ransom note, or anomalous database writes
+- Unexpected admin logins, API keys used from new locations, or disabled logging
+- Backup files deleted or altered
+
+**Impact:** Critical - data confidentiality and availability at risk
+
+**Recovery Steps:**
+
+1. **Isolate** (immediately)
+   - Revoke the compromised credentials and rotate database, Redis, Kafka, JWT,
+     Razorpay, SMTP, Firebase, LLM, and cloud provider keys.
+   - Remove public network access from the affected data stores and stop
+     application containers to prevent further writes.
+   - Preserve logs, snapshots, and the affected hosts for investigation; do not
+     wipe evidence before capturing it.
+
+2. **Assess** (15-30 minutes)
+   - Determine the first anomalous write and the blast radius using audit logs,
+     `processed_events`, and database PITR timestamps.
+   - Confirm which backups predate the compromise and are integrity-verified.
+     Prefer backups stored in a separate account/region with immutability enabled.
+
+3. **Restore clean state** (1-3 hours)
+   - Restore PostgreSQL to a point-in-time before the first malicious write using
+     Neon PITR (see 6.1).
+   - Restore MongoDB from Atlas snapshots (see 6.2) and Redis from a clean RDB/AOF
+     or start empty, since Redis holds only cache/queues.
+   - Rebuild application containers from verified images; never reuse a host that
+     may be compromised without reimaging.
+
+4. **Verify and harden**
+   - Run the restore verification checks in 6.1/6.2 and confirm audit log
+     continuity.
+   - Re-enable traffic only after key rotation, secret scanning, and a review of
+     IAM/permission changes.
+   - File a security incident report and, where required, notify affected parties
+     and regulators within the contractual/legal window.
+
+**Total Estimated RTO:** 2-4 hours (clean restore and verification)
+
+**Data Loss:** Up to the last verified clean backup; RPO target 24 hours
+
+**Prevention:** Immutable/offsite backups, MFA on cloud consoles, least-privilege
+keys, secret rotation, and the incident runbooks in `docs/runbooks/`.
+
+---
+
 ## 8. Testing & Validation
 
 ### 8.1 Monthly Restore Tests
