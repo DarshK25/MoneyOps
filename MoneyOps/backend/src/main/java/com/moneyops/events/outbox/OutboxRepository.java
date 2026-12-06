@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,4 +40,16 @@ public interface OutboxRepository extends JpaRepository<OutboxEntity, UUID> {
      * Find events by aggregate (for debugging/auditing).
      */
     List<OutboxEntity> findByAggregateTypeAndAggregateIdOrderByCreatedAtDesc(String aggregateType, UUID aggregateId);
+
+    /**
+     * Published events in a time window, used to rebuild state after a consumer fix.
+     */
+    List<OutboxEntity> findByPublishedAtIsNotNullAndCreatedAtBetweenOrderByCreatedAtAsc(
+            LocalDateTime from, LocalDateTime to);
+
+    /**
+     * Published events for one tenant in a time window.
+     */
+    List<OutboxEntity> findByPublishedAtIsNotNullAndOrgIdAndCreatedAtBetweenOrderByCreatedAtAsc(
+            UUID orgId, LocalDateTime from, LocalDateTime to);
 }

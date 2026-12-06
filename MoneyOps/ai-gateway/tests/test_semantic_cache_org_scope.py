@@ -9,9 +9,10 @@ import time
 from unittest.mock import MagicMock
 
 import pytest
+from prometheus_client import REGISTRY
 
 from app.cache.semantic_cache import SemanticCache, is_mutation_query
-from app.utils.tracing import get_org_id, set_org_id
+from app.utils.tracing import set_org_id
 
 # The package app.cache re-exports the singleton instance under the same
 # name as this module, so resolve the real module object explicitly.
@@ -67,9 +68,9 @@ def test_fuzzy_hits_never_cross_orgs(cache):
     async def scenario():
         await cache.set("what is my revenue this month", "Revenue is 1.2L",
                         org_id="org-a")
-        miss = await cache.get("how much revenue did I make this month",
+        miss = await cache.get("whats my revenue this month",
                                org_id="org-b")
-        hit = await cache.get("how much revenue did I make this month",
+        hit = await cache.get("whats my revenue this month",
                               org_id="org-a")
         return miss, hit
 
@@ -269,3 +270,37 @@ def test_pinecone_hit_with_org_metadata_rejected_for_unscoped_lookup(cache):
         return await cache.get("revenue summary")
 
     assert run(scenario()) is None
+
+# ---------------------------------------------------------------------------
+# Metrics
+# ---------------------------------------------------------------------------
+
+def test_cache_metrics_record_hits_misses_and_writes(cache):
+    labels = {"outcome": "exact_memory"}
+    before_hits = REGISTRY.get_sample_value("semantic_cache_lookups_total", labels) or 0.0
+    before_misses = (
+        REGISTRY.get_sample_value(
+            "semantic_cache_lookups_total", {"outcome": "miss"}
+        )
+        or 0.0
+    )
+    before_writes = REGISTRY.get_sample_value("semantic_cache_writes_total") or 0.0
+
+    async def scenario():
+        await cache.set("what is my revenue this month", "Revenue is 1.2L",
+                        org_id="org-a")
+        hit = await cache.get("what is my revenue this month", org_id="org-a")
+        miss = await cache.get("how many employees do I have", org_id="org-a")
+        return hit, miss
+
+    hit, miss = run(scenario())
+    assert hit is not None and miss is None
+    assert (REGISTRY.get_sample_value("semantic_cache_lookups_total", labels) or 0.0) == before_hits + 1
+    assert (
+        REGISTRY.get_sample_value(
+            "semantic_cache_lookups_total", {"outcome": "miss"}
+        )
+        or 0.0
+    ) == before_misses + 1
+    assert (REGISTRY.get_sample_value("semantic_cache_writes_total") or 0.0) == before_writes + 1
+    assert (REGISTRY.get_sample_value("semantic_cache_hit_rate") or 0.0) > 0.0

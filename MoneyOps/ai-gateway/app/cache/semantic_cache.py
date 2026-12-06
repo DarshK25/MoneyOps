@@ -3,7 +3,7 @@ import json
 import re
 import time
 import uuid
-from typing import Optional, List, Dict, Any, Callable
+from typing import Optional, Dict, Any
 from dataclasses import dataclass, field
 
 from app.config import settings
@@ -154,6 +154,25 @@ class SemanticCache:
             "total_tokens_saved": 0,
         }
 
+    def _record_lookup_metric(self, outcome: str) -> None:
+        try:
+            from app.api.v1 import metrics as metrics_module
+            metrics_module.semantic_cache_lookups_total.labels(outcome=outcome).inc()
+            if outcome == "miss":
+                metrics_module.redis_cache_misses_total.labels(
+                    cache_type="semantic", service="ai-gateway"
+                ).inc()
+            elif outcome not in ("blocked", "disabled"):
+                metrics_module.redis_cache_hits_total.labels(
+                    cache_type="semantic", service="ai-gateway"
+                ).inc()
+            total = self._stats["hits"] + self._stats["misses"]
+            if total:
+                rate = (self._stats["hits"] / total) * 100.0
+                metrics_module.semantic_cache_hit_rate.set(rate)
+        except Exception:
+            logger.debug("semantic_cache_metrics_error", exc_info=True)
+
     def _init_pinecone(self):
         if not PINECONE_AVAILABLE:
             return
@@ -187,6 +206,7 @@ class SemanticCache:
 
         if is_mutation_query(query):
             self._stats["mutation_blocked"] += 1
+            self._record_lookup_metric("blocked")
             logger.info("cache_mutation_query_skipped", query=self._normalize(query)[:60])
             return None
 
@@ -204,6 +224,7 @@ class SemanticCache:
             self._stats["exact_hits"] += 1
             self._stats["total_latency_saved_ms"] += entry.latency_ms
             self._stats["total_tokens_saved"] += entry.tokens_used
+            self._record_lookup_metric("exact_redis")
             logger.info("cache_hit_exact", query=normalized[:60], saved_ms=round(entry.latency_ms, 1))
             return entry
 
@@ -216,6 +237,7 @@ class SemanticCache:
             self._stats["exact_hits"] += 1
             self._stats["total_latency_saved_ms"] += entry.latency_ms
             self._stats["total_tokens_saved"] += entry.tokens_used
+            self._record_lookup_metric("exact_memory")
             logger.info("cache_hit_memory_exact", query=normalized[:60])
             return entry
 
@@ -226,6 +248,7 @@ class SemanticCache:
             self._stats["semantic_hits"] += 1
             self._stats["total_latency_saved_ms"] += entry.latency_ms
             self._stats["total_tokens_saved"] += entry.tokens_used
+            self._record_lookup_metric("semantic")
             return entry
 
         # Tier 4: In-memory fuzzy match (fallback)
@@ -235,9 +258,11 @@ class SemanticCache:
             self._stats["fuzzy_hits"] += 1
             self._stats["total_latency_saved_ms"] += entry.latency_ms
             self._stats["total_tokens_saved"] += entry.tokens_used
+            self._record_lookup_metric("fuzzy")
             return entry
 
         self._stats["misses"] += 1
+        self._record_lookup_metric("miss")
         return None
 
     @staticmethod
@@ -384,6 +409,12 @@ class SemanticCache:
         self._memory_store[cache_key] = entry
         if len(self._memory_store) > self.MAX_MEMORY_ENTRIES:
             self._trim_memory()
+
+        try:
+            from app.api.v1 import metrics as metrics_module
+            metrics_module.semantic_cache_writes_total.inc()
+        except Exception:
+            logger.debug("semantic_cache_metrics_error", exc_info=True)
 
         if success:
             logger.info("cache_stored", query=normalized[:60], provider=provider,

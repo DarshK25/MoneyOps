@@ -1526,7 +1526,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-030: Kafka Dead Letter Topics
 **Category:** P1 - Reliability
 **Original Finding:** Kafka dead letter topic MISSING (Feature Matrix ❌)
-**Current Status:** ⚠️ PARTIAL (2026-12-05) - Kafka DLT forwarding is implemented in `KafkaConfig`: exponential retry 1s/2s/4s then `DeadLetterPublishingRecoverer` forwards to `<topic>.DLT`; malformed/missing-tenant events are non-retryable. DLT accumulation alerting and manual replay (GAP-031) remain pending.
+**Current Status:** ⚠️ PARTIAL (2026-12-05) - Kafka DLT forwarding is implemented in `KafkaConfig`: exponential retry 1s/2s/4s then `DeadLetterPublishingRecoverer` forwards to `<topic>.DLT`; malformed/missing-tenant events are non-retryable. `KafkaDLTMessageReceived` alert now fires on new DLT offsets. Manual replay is still tracked by GAP-031.
 **Business/Technical Risk:** Failed Kafka events lost after max retries
 
 **Required Implementation:**
@@ -1555,7 +1555,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-031: Event Replay Mechanism
 **Category:** P1 - Reliability
 **Original Finding:** Event replay MISSING (Feature Matrix ❌)
-**Current Status:** ❌ NOT STARTED
+**Current Status:** ⚠️ IMPLEMENTED, LIVE VERIFICATION PENDING (2026-12-05) - `POST /api/admin/events/replay` (OWNER/ADMIN/SERVICE, org-scoped) replays published outbox events in a ≤7-day window. Replay writes new outbox rows with new event IDs so consumer dedupe does not skip them; the normal publisher handles delivery/retries. Dry-run and max-1000 guard included. Unit-tested; 1000-event live replay and replay-status dashboard still pending.
 **Business/Technical Risk:** Cannot recover from event processing failures
 
 **Required Implementation:**
@@ -2139,7 +2139,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-055: Redis Queue Monitoring
 **Category:** P2 - Observability
 **Original Finding:** Redis queue monitoring not explicitly mentioned but implied (Feature Matrix)
-**Current Status:** ⚠️ UNKNOWN (queues exist but monitoring unclear)
+**Current Status:** ✅ COMPLETE (2026-12-05) - `CustomMetrics` registers `redis_queue_size{queue}` gauges for email/PDF/TReDS/notification queues and their `:dlq` counterparts, reading `RedisQueueService.getQueueSize`. Grafana `06-cache` shows queue depth; `RedisQueueBacklog` alert fires when a DLQ has jobs or a main queue exceeds 100 for 10 minutes. Unit-tested in `CustomMetricsTest`.
 **Business/Technical Risk:** LOW (queue failures may go unnoticed)
 
 **Required Implementation:**
@@ -2167,7 +2167,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-056: Kafka Consumer Lag Monitoring
 **Category:** P2 - Observability
 **Original Finding:** Kafka consumer lag monitoring mentioned in GAP-006 but not detailed
-**Current Status:** ⚠️ DEPENDS ON GAP-006
+**Current Status:** ✅ COMPLETE (2026-12-05) - `docker-compose.yml` runs `danielqsj/kafka-exporter:v1.7.0`; Prometheus scrapes it and `05-kafka` dashboard charts consumer lag/rate; `KafkaConsumerLag` P0 alert fires above 100 messages for 5 minutes.
 **Business/Technical Risk:** LOW (consumer lag may go unnoticed)
 
 **Required Implementation:**
@@ -2188,7 +2188,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-057: Semantic Cache Hit Rate Monitoring
 **Category:** P2 - Observability
 **Original Finding:** Semantic cache hit rate mentioned in GAP-006 but not detailed
-**Current Status:** ⚠️ DEPENDS ON GAP-006
+**Current Status:** ✅ COMPLETE (2026-12-05) - Semantic cache now increments `semantic_cache_lookups_total` by tier/outcome and `semantic_cache_writes_total`, plus `redis_cache_hits_total`/`redis_cache_misses_total` (`cache_type="semantic"`, `service="ai-gateway"`). `semantic_cache_hit_rate` is updated after each lookup. Grafana `06-cache` dashboard and `LowSemanticCacheHitRate` alert are wired.
 **Business/Technical Risk:** LOW (cache effectiveness unknown without monitoring)
 
 **Required Implementation:**
@@ -2213,7 +2213,7 @@ RAG evaluation infrastructure is production-ready. Actual metrics show Recall@4 
 ## GAP-058: Agent Execution Monitoring
 **Category:** P2 - Observability
 **Original Finding:** Agent execution metrics mentioned in GAP-006 but not detailed
-**Current Status:** ⚠️ DEPENDS ON GAP-006
+**Current Status:** ✅ COMPLETE (2026-12-05) - Master orchestrator records `agent_execution_total{agent_type,status}` and `agent_execution_duration_seconds{agent_type}` for primary and recovery executions. Grafana `07-ai-rag` shows execution rate and P50/P95; `HighAgentExecutionErrorRate` and `SlowAgentExecution` alerts are wired.
 **Business/Technical Risk:** LOW (agent performance unknown without monitoring)
 
 **Required Implementation:**

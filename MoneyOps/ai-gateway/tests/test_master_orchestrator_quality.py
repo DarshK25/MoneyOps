@@ -2,6 +2,7 @@
 import sys
 
 import pytest
+from prometheus_client import REGISTRY
 
 from app.agents.base_executor import AgentRole
 from app.agents.master_orchestrator import master_orchestrator
@@ -88,6 +89,19 @@ async def test_grounded_llm_answer_is_returned_and_attributed(monkeypatch):
     trace = trace_store.get(response["quality"]["task_id"])
     synthesis_event = next(e for e in trace.events if e.stage == "synthesis")
     assert synthesis_event.status == "llm"
+
+
+@pytest.mark.asyncio
+async def test_agent_execution_metrics_are_recorded(monkeypatch):
+    _install_finance_path(monkeypatch, "Revenue this month is Rs.2,50,000.")
+
+    labels = {"agent_type": "finance_executor", "status": "success"}
+    before = REGISTRY.get_sample_value("agent_execution_total", labels) or 0.0
+
+    await master_orchestrator.process("How is my revenue looking this month?", _context())
+
+    after = REGISTRY.get_sample_value("agent_execution_total", labels) or 0.0
+    assert after == before + 1
 
 
 @pytest.mark.asyncio

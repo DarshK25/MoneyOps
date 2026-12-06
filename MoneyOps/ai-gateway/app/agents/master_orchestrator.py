@@ -17,13 +17,10 @@ from app.agents.base_executor import (
     TReDSExecutor,
     ExecutionState,
     AgentRole,
-    CycleResult,
 )
 from app.agents.growth import GrowthExecutor
 from app.agents.activity_stream import activity_stream, ActivityType, Priority
 from app.agentos.message_bus import message_bus, AgentMessage, MessageType
-from app.agentos.decision import decision_engine, Decision
-from app.agentos.governance import governance
 from app.agentos.observation import audit_registry
 from app.agentos.memory import agent_memory
 from app.agentos.identity import CEO_AGENT_IDENTITY
@@ -35,6 +32,19 @@ from app.utils.logger import get_logger
 from app.utils.tracing import set_org_id
 
 logger = get_logger(__name__)
+
+
+def _record_agent_execution_metric(agent_type: str, status: str, duration_ms: int) -> None:
+    try:
+        from app.api.v1 import metrics as metrics_module
+        metrics_module.agent_execution_total.labels(
+            agent_type=agent_type, status=status
+        ).inc()
+        metrics_module.agent_execution_duration_seconds.labels(
+            agent_type=agent_type
+        ).observe(duration_ms / 1000.0)
+    except Exception:
+        logger.debug("agent_execution_metrics_error", exc_info=True)
 
 
 # Maps the classifier's rich Intent enum onto the executor roles we actually run.
@@ -329,6 +339,11 @@ class MasterOrchestrator:
                 state.iteration += 1
 
                 executor_output = state.agent_outputs.get(executor.name, {})
+                _record_agent_execution_metric(
+                    executor.name,
+                    "success" if executor_output.get("success", True) else "error",
+                    executor_duration_ms,
+                )
                 all_agent_outputs[executor.name] = executor_output
                 agents_run.append(executor.name)
                 execution_records.append(
@@ -389,6 +404,11 @@ class MasterOrchestrator:
                     retry_state.errors.append(str(retry_error))
                 retry_duration_ms = int((time.time() - retry_started) * 1000)
                 retry_output = retry_state.agent_outputs.get(primary_executor.name, {})
+                _record_agent_execution_metric(
+                    primary_executor.name,
+                    "success" if retry_output.get("success", True) else "error",
+                    retry_duration_ms,
+                )
                 execution_records.append(
                     quality_pipeline.record_from_output(
                         contract, primary_executor.name, retry_output, retry_duration_ms
@@ -554,7 +574,7 @@ Return a structured briefing with:
 
             try:
                 briefing_text = await self.llm.simple_completion(prompt=summary_prompt, task_type="simple")
-            except:
+            except Exception:
                 briefing_text = "Morning briefing generated from agent data."
 
             briefing = {
@@ -608,7 +628,7 @@ Summarize:
 
             try:
                 summary_text = await self.llm.simple_completion(prompt=summary_prompt, task_type="simple")
-            except:
+            except Exception:
                 summary_text = "Evening summary generated."
 
             summary = {
@@ -673,7 +693,7 @@ Provide:
 
         try:
             synthesis = await self.llm.simple_completion(prompt=synthesis_prompt, task_type="simple")
-        except:
+        except Exception:
             synthesis = "Coordination complete. Review individual agent reports."
 
         return {

@@ -55,6 +55,19 @@ groups:
           summary: "Outbox publishing lag critical"
           description: "Outbox events not publishing within 30s threshold (current lag: {{ $value }}s)"
 
+      # Kafka dead-letter traffic
+      - alert: KafkaDLTMessageReceived
+        expr: |
+          sum by (topic) (
+            increase(kafka_topic_partition_current_offset{topic=~".*\\.DLT"}[10m])
+          ) > 0
+        labels:
+          severity: p1
+          category: messaging
+        annotations:
+          summary: "Kafka dead-letter message on {{ $labels.topic }}"
+          description: "Topic {{ $labels.topic }} received {{ $value }} message(s) in the last 10 minutes; inspect and replay after fixing the consumer."
+
       # Kafka consumer lag
       - alert: KafkaConsumerLag
         expr: kafka_consumer_lag > 100
@@ -153,6 +166,22 @@ groups:
           summary: "High LLM error rate for {{ $labels.provider }}"
           description: "LLM provider {{ $labels.provider }} has error rate > 10% (current: {{ $value | humanizePercentage }})"
 
+      # High agent execution error rate
+      - alert: HighAgentExecutionErrorRate
+        expr: |
+          (
+            sum(rate(agent_execution_total{status="error"}[5m])) by (agent_type)
+            /
+            sum(rate(agent_execution_total[5m])) by (agent_type)
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: p1
+          category: ai
+        annotations:
+          summary: "High agent execution error rate for {{ $labels.agent_type }}"
+          description: "Agent {{ $labels.agent_type }} has error rate > 10% for 10 minutes (current: {{ $value | humanizePercentage }})"
+
       # RAG retrieval degraded
       - alert: RAGRetrievalDegraded
         expr: |
@@ -215,6 +244,48 @@ groups:
         annotations:
           summary: "Slow RAG retrieval performance"
           description: "P95 RAG retrieval latency > 3s for 15 minutes (current: {{ $value }}s)"
+
+      # Agent execution getting slow
+      - alert: SlowAgentExecution
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(agent_execution_duration_seconds_bucket[5m])) by (agent_type, le)
+          ) > 10
+        for: 15m
+        labels:
+          severity: p2
+          category: ai
+        annotations:
+          summary: "Slow agent execution for {{ $labels.agent_type }}"
+          description: "P95 agent execution latency > 10s for 15 minutes (current: {{ $value }}s)"
+
+      # Semantic cache effectiveness degraded
+      - alert: LowSemanticCacheHitRate
+        expr: |
+          semantic_cache_hit_rate < 20
+          and
+          sum(increase(semantic_cache_lookups_total[30m])) > 0
+        for: 30m
+        labels:
+          severity: p2
+          category: performance
+        annotations:
+          summary: "Low semantic cache hit rate"
+          description: "Semantic cache hit rate < 20% for 30 minutes (current: {{ $value }}%)"
+
+      # Redis queue backlog or dead-letter accumulation
+      - alert: RedisQueueBacklog
+        expr: |
+          redis_queue_size{queue=~".*_dlq"} > 0
+          or
+          redis_queue_size{queue!~".*_dlq"} > 100
+        for: 10m
+        labels:
+          severity: p2
+          category: messaging
+        annotations:
+          summary: "Redis queue backlog on {{ $labels.queue }}"
+          description: "Queue {{ $labels.queue }} has {{ $value }} jobs for 10 minutes (DLQ should be empty; main queues warn above 100)."
 
       # RAG returning no grounded evidence
       - alert: RAGEmptyResultRate

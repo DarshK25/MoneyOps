@@ -1,5 +1,7 @@
 package com.moneyops.monitoring;
 
+import com.moneyops.queue.RedisQueueConfig;
+import com.moneyops.queue.RedisQueueService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class CustomMetrics {
 
     private final MeterRegistry registry;
+    private final RedisQueueService redisQueueService;
     
     // Outbox metrics
     private final AtomicInteger outboxUnpublishedCount = new AtomicInteger(0);
@@ -38,8 +41,9 @@ public class CustomMetrics {
     private final Counter agentExecutions;
     private final Timer agentExecutionTime;
 
-    public CustomMetrics(MeterRegistry registry) {
+    public CustomMetrics(MeterRegistry registry, RedisQueueService redisQueueService) {
         this.registry = registry;
+        this.redisQueueService = redisQueueService;
         
         // Register outbox metrics
         Gauge.builder("outbox_unpublished_count", outboxUnpublishedCount, AtomicInteger::get)
@@ -78,6 +82,12 @@ public class CustomMetrics {
         Gauge.builder("semantic_cache_hit_rate", semanticCacheHitRate, AtomicInteger::get)
                 .description("Semantic cache hit rate (0-100)")
                 .register(registry);
+        
+        // Register Redis queue metrics
+        registerQueueGauge("email", RedisQueueConfig.QUEUE_EMAIL);
+        registerQueueGauge("pdf", RedisQueueConfig.QUEUE_PDF);
+        registerQueueGauge("treds", RedisQueueConfig.QUEUE_TREDS);
+        registerQueueGauge("notification", RedisQueueConfig.QUEUE_NOTIFICATION);
         
         // Register business metrics
         invoicesCreated = Counter.builder("business_invoices_created_total")
@@ -160,6 +170,27 @@ public class CustomMetrics {
                 .record(java.time.Duration.ofMillis(durationMs));
     }
     
+    private void registerQueueGauge(String label, String queueName) {
+        Gauge.builder("redis_queue_size", () -> queueSize(queueName))
+                .description("Number of jobs waiting in a Redis queue")
+                .tag("queue", label)
+                .register(registry);
+        Gauge.builder("redis_queue_size", () -> queueSize(queueName + ":dlq"))
+                .description("Number of jobs waiting in a Redis dead-letter queue")
+                .tag("queue", label + "_dlq")
+                .register(registry);
+    }
+
+    private double queueSize(String queueName) {
+        try {
+            Long size = redisQueueService.getQueueSize(queueName);
+            return size != null ? size.doubleValue() : 0.0;
+        } catch (Exception e) {
+            log.debug("Failed to read Redis queue size for {}", queueName, e);
+            return -1.0;
+        }
+    }
+
     public MeterRegistry getRegistry() {
         return registry;
     }

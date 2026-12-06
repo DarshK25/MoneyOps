@@ -119,7 +119,18 @@ redis_cache_misses_total = Counter(
 
 semantic_cache_hit_rate = Gauge(
     "semantic_cache_hit_rate",
-    "Semantic cache hit rate",
+    "Semantic cache hit rate (0-100)",
+)
+
+semantic_cache_lookups_total = Counter(
+    "semantic_cache_lookups_total",
+    "Semantic cache lookups by outcome",
+    ["outcome"],
+)
+
+semantic_cache_writes_total = Counter(
+    "semantic_cache_writes_total",
+    "Semantic cache writes",
 )
 
 
