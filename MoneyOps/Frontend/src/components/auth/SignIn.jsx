@@ -86,7 +86,8 @@ export function SignIn({ redirectUrl = "/" }) {
   };
 
   const handleGoogleSignIn = () => {
-    const backendUrl = import.meta.env.VITE_API_URL || '';
+    const backendUrl =
+      import.meta.env.VITE_OAUTH_URL || import.meta.env.VITE_API_URL || '';
     window.location.href = `${backendUrl}/oauth2/authorization/google`;
   };
 

@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/v1/:path*",
+      "destination": "https://moneyops-ai-gateway.onrender.com/api/v1/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://moneyops-backend.onrender.com/api/:path*"
+    },
+    {
+      "source": "/voice/:path*",
+      "destination": "https://moneyops-voice-service.onrender.com/voice/:path*"
+    }
+  ]
+}

@@ -39,7 +39,7 @@ services:
       - key: CORS_ALLOWED_ORIGINS
         value: https://moneyops-app.vercel.app,https://moneyops-jade.vercel.app
       - key: OAUTH2_REDIRECT_URI
-        value: https://moneyops-api-gateway.onrender.com/login/oauth2/code/{registrationId}
+        value: https://moneyops-backend.onrender.com/login/oauth2/code/{registrationId}
       - key: JWT_SECRET
         generateValue: true
       - key: INTERNAL_SERVICE_TOKEN
