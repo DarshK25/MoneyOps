@@ -39,6 +39,7 @@ from livekit.agents import (
     Agent,
     AgentSession,
     JobContext,
+    JobExecutorType,
     JobProcess,
     RoomInputOptions,
     WorkerOptions,
@@ -917,6 +918,11 @@ def main():
             entrypoint_fnc=entrypoint,
             prewarm_fnc=prewarm,
             load_fnc=_worker_load,
+            job_executor_type=JobExecutorType.THREAD,
+            num_idle_processes=0,
+            initialize_process_timeout=60,
+            job_memory_warn_mb=300,
+            job_memory_limit_mb=400,
         )
     )
 
