@@ -8,4 +8,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 EXPOSE 8003
-CMD ["python", "start_services.py"]
+CMD ["python", "start_services.py", "start"]
