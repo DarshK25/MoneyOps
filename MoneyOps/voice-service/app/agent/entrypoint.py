@@ -24,10 +24,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 from contextlib import asynccontextmanager
 
-# Load voice-service-local .env before any app imports. Fall back to monorepo root.
-_service_env = Path(__file__).resolve().parents[2] / ".env"
-_repo_env = Path(__file__).resolve().parents[3] / ".env"
-load_dotenv(dotenv_path=_service_env if _service_env.exists() else _repo_env, override=True)
+# Load the nearest .env before any app imports. Containers rely on Render env vars
+# and have no .env, so this must not assume a fixed repository depth.
+_entry_file = Path(__file__).resolve()
+_env_path = next((parent / ".env" for parent in _entry_file.parents if (parent / ".env").exists()), None)
+if _env_path is not None:
+    load_dotenv(dotenv_path=_env_path, override=True)
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
