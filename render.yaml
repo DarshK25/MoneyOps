@@ -31,7 +31,7 @@ services:
       - key: LOG_LEVEL
         value: INFO
       - key: JAVA_TOOL_OPTIONS
-        value: -Xmx280m -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=32m -Xss512k -XX:+UseSerialGC
+        value: -Xmx240m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=24m -Xss512k -XX:+UseSerialGC
       - key: FRONTEND_URL
         value: https://moneyops-app.vercel.app
       - key: VITE_FRONTEND_URL
