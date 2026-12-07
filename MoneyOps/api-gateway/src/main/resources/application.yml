@@ -44,7 +44,7 @@ spring:
                 name: backendAuth
                 fallbackUri: forward:/fallback/backend
                 statusCodes: "500,502,503,504"
-                timeoutDuration: 5000
+                timeoutDuration: 30000
             - name: RateLimitFilter
               args:
                 key: "ip:auth"
@@ -145,7 +145,7 @@ resilience4j:
         minimumNumberOfCalls: 5
         failureRateThreshold: 60
         slowCallRateThreshold: 60
-        slowCallDurationThreshold: 5000
+        slowCallDurationThreshold: 20000
         permittedNumberOfCallsInHalfOpenState: 3
         automaticTransitionFromOpenToHalfOpenEnabled: true
         waitDurationInOpenState: ${CIRCUIT_BREAKER_OPEN_WAIT:10s}
@@ -174,7 +174,7 @@ resilience4j:
       backendApi:
         timeoutDuration: 10s
       backendAuth:
-        timeoutDuration: 5s
+        timeoutDuration: 30s
       aiGateway:
         timeoutDuration: 62s
         cancelRunningFuture: false   # LLM calls may still complete; do not cancel

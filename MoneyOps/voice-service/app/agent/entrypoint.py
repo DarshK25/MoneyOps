@@ -98,11 +98,11 @@ _health_state = {
     "livekit_reachable": False,
 }
 # Worker-boot health server (owned by the boot thread in main()).
-# Per-job entrypoint() reuses it instead of rebinding :8003.
+# Per-job entrypoint() reuses it instead of rebinding the same port.
 _health_runner: Optional[Any] = None
 
 async def _run_health_server():
-    """Run a lightweight aiohttp health check server on port 8003"""
+    """Run a lightweight aiohttp health check server on the configured port."""
     from aiohttp import web
     from prometheus_client import (
         CONTENT_TYPE_LATEST,
@@ -176,17 +176,17 @@ async def _run_health_server():
     global _health_runner
     runner = web.AppRunner(app)
     await runner.setup()
-    site = web.TCPSite(runner, "0.0.0.0", 8003)
+    site = web.TCPSite(runner, "0.0.0.0", settings.PORT)
     try:
         await site.start()
     except OSError as exc:
-        # Another loop (worker boot thread or parent process) already owns :8003.
+        # Another loop (worker boot thread or parent process) already owns the port.
         # Health probes are served there - degrade gracefully instead of crashing the job.
-        logger.warning("health_server_bind_conflict", port=8003, error=str(exc))
+        logger.warning("health_server_bind_conflict", port=settings.PORT, error=str(exc))
         await runner.cleanup()
         return None
     _health_runner = runner
-    logger.info("health_server_started", port=8003)
+    logger.info("health_server_started", port=settings.PORT)
     return runner
 
 
@@ -894,15 +894,13 @@ def main():
         gateway_url=settings.AI_GATEWAY_URL,
         livekit_url=settings.LIVEKIT_URL,
     )
-    if settings.PORT != 8003:
-        logger.warning("health_port_override_ignored", configured=settings.PORT)
-
-    # Bind /health before cli.run_app so probes hit 8003 even with zero rooms/traffic.
+    # Bind /health before cli.run_app so probes hit the configured port even with
+    # zero rooms/traffic.
     async def _serve_health_forever():
         runner = await _run_health_server()
         if runner is not None:
             # Keep the event loop (and therefore the bound socket) alive; otherwise
-            # asyncio.run() closes the loop and releases port 8003 immediately.
+            # asyncio.run() closes the loop and releases the port immediately.
             await asyncio.Event().wait()
 
     thread = threading.Thread(

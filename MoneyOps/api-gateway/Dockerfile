@@ -9,4 +9,4 @@ FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=builder /app/target/*.jar app.jar
 EXPOSE 8002
-ENTRYPOINT ["java", "-jar", "app.jar", "--server.port=8002"]
+ENTRYPOINT ["sh", "-c", "exec java -jar app.jar --server.port=${PORT:-8002}"]

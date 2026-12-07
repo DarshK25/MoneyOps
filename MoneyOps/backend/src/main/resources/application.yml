@@ -11,7 +11,7 @@ spring:
             scope:
               - email
               - profile
-            redirect-uri: "http://localhost:8000/login/oauth2/code/{registrationId}"
+            redirect-uri: "${OAUTH2_REDIRECT_URI:http://localhost:8000/login/oauth2/code/{registrationId}}"
         provider:
           google:
             authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
@@ -38,6 +38,9 @@ spring:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
       minimum-idle: ${DB_POOL_MIN_IDLE:5}
       connection-timeout: 10000
+      validation-timeout: 5000
+      max-lifetime: ${DB_POOL_MAX_LIFETIME:240000}
+      keepalive-time: ${DB_POOL_KEEPALIVE:60000}
 
   flyway:
     enabled: true
