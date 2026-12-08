@@ -24,6 +24,6 @@ jobs:
             echo "Skipping 20:00-21:59 UTC to stay under Render's 750 free instance hours."
             exit 0
           fi
-          curl -fsS --connect-timeout 30 --retry 1 --retry-delay 30 --max-time 600 \
+          curl -fsS --connect-timeout 30 --max-time 600 \
             https://moneyops-backend.onrender.com/actuator/health/liveness \
             || echo "Backend is still starting; the request already woke it."
