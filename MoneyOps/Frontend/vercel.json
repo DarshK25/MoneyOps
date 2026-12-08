@@ -9,6 +9,14 @@
       "destination": "https://moneyops-backend.onrender.com/api/:path*"
     },
     {
+      "source": "/oauth2/authorization/:path*",
+      "destination": "https://moneyops-backend.onrender.com/oauth2/authorization/:path*"
+    },
+    {
+      "source": "/login/oauth2/code/:path*",
+      "destination": "https://moneyops-backend.onrender.com/login/oauth2/code/:path*"
+    },
+    {
       "source": "/voice/:path*",
       "destination": "https://moneyops-voice-service.onrender.com/voice/:path*"
     }
