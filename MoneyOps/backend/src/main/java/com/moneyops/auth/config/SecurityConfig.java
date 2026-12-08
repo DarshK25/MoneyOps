@@ -3,11 +3,14 @@ package com.moneyops.auth.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moneyops.auth.security.AuthEntryPoint;
+import com.moneyops.auth.security.InMemoryAuthorizationRequestRepository;
 import com.moneyops.auth.security.JwtFilter;
 import com.moneyops.auth.security.OAuth2SuccessHandler;
 import com.moneyops.auth.security.ServiceTokenFilter;
 import com.moneyops.idempotency.IdempotencyFilter;
 import com.moneyops.idempotency.service.IdempotencyService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,6 +21,8 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -26,12 +31,15 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
     private final JwtFilter jwtFilter;
     private final AuthEntryPoint authEntryPoint;
     private final OAuth2SuccessHandler oAuth2SuccessHandler;
     private final ServiceTokenFilter serviceTokenFilter;
     private final IdempotencyService idempotencyService;
     private final ObjectMapper objectMapper;
+    private final AuthorizationRequestRepository<OAuth2AuthorizationRequest> authorizationRequestRepository;
 
     public SecurityConfig(
             JwtFilter jwtFilter,
@@ -39,7 +47,8 @@ public class SecurityConfig {
             OAuth2SuccessHandler oAuth2SuccessHandler,
             ServiceTokenFilter serviceTokenFilter,
             IdempotencyService idempotencyService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            InMemoryAuthorizationRequestRepository authorizationRequestRepository
     ) {
         this.jwtFilter = jwtFilter;
         this.authEntryPoint = authEntryPoint;
@@ -47,6 +56,7 @@ public class SecurityConfig {
         this.serviceTokenFilter = serviceTokenFilter;
         this.idempotencyService = idempotencyService;
         this.objectMapper = objectMapper;
+        this.authorizationRequestRepository = authorizationRequestRepository;
     }
 
 
@@ -83,7 +93,14 @@ public class SecurityConfig {
         );
 
         http.oauth2Login(oauth -> 
-            oauth.successHandler(oAuth2SuccessHandler)
+            oauth.authorizationEndpoint(auth -> 
+                    auth.authorizationRequestRepository(authorizationRequestRepository))
+                .successHandler(oAuth2SuccessHandler)
+                .failureHandler((request, response, exception) -> {
+                    log.error("OAuth2 login failed", exception);
+                    String frontendUrl = System.getenv().getOrDefault("FRONTEND_URL", "http://localhost:3000");
+                    response.sendRedirect(frontendUrl + "/auth/sign-in?oauth_error=1");
+                })
         );
 
         // ServiceTokenFilter runs FIRST so internal AI-Gateway calls

@@ -56,6 +56,12 @@ export function SignIn({ redirectUrl = "/" }) {
   const { signIn } = useAuth();
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("oauth_error")) {
+      toast.error("Google sign-in failed. Please try again.");
+    }
+  }, []);
+
+  useEffect(() => {
     const interval = setInterval(() => {
       setCurrentTextIndex((prev) => (prev + 1) % ROTATING_TEXTS.length);
     }, 3000);

@@ -19,6 +19,10 @@
     {
       "source": "/voice/:path*",
       "destination": "https://moneyops-voice-service.onrender.com/voice/:path*"
+    },
+    {
+      "source": "/login",
+      "destination": "/auth/sign-in"
     }
   ]
 }
