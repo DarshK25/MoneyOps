@@ -4,7 +4,9 @@ package com.moneyops.auth.controller;
 import com.moneyops.auth.dto.LoginRequest;
 import com.moneyops.auth.dto.RegisterRequest;
 import com.moneyops.auth.dto.TokenResponse;
+import com.moneyops.auth.seed.DemoDataSeeder;
 import com.moneyops.auth.service.AuthService;
+import com.moneyops.jpa.entity.UserEntity;
 import com.moneyops.shared.dto.ApiResponse;
 import com.moneyops.shared.exceptions.UnauthorizedException;
 import com.moneyops.shared.utils.OrgContext;
@@ -19,9 +21,19 @@ public class AuthController {
     @Autowired
     private AuthService authService;
 
+    @Autowired
+    private DemoDataSeeder demoDataSeeder;
+
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<TokenResponse>> login(@RequestBody LoginRequest request) {
         TokenResponse token = authService.login(request);
+        return ResponseEntity.ok(ApiResponse.success(token));
+    }
+
+    @PostMapping("/demo-login")
+    public ResponseEntity<ApiResponse<TokenResponse>> demoLogin() {
+        UserEntity demoUser = demoDataSeeder.ensureDemoAccountSeeded();
+        TokenResponse token = authService.tokenForUser(demoUser.getId());
         return ResponseEntity.ok(ApiResponse.success(token));
     }
 

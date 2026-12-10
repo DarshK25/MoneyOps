@@ -1,7 +1,0 @@
-{
-  "task_id": "task-milestone-1-gaps-013-014-015",
-  "task_description": "Complete GAP-013 (Security Hardening with OWASP scans), GAP-014 (API Security Testing with penetration tests), and GAP-015 (Data Retention & GDPR Deletion Policies)",
-  "status": "pending",
-  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
-  "blocked_reason": null
-}

@@ -32,6 +32,14 @@
       "destination": "https://moneyops-voice-service.onrender.com/voice/:path*"
     },
     {
+      "source": "/health/backend",
+      "destination": "https://moneyops-backend.onrender.com/actuator/health"
+    },
+    {
+      "source": "/health/api-gateway",
+      "destination": "https://moneyops-api-gateway.onrender.com/actuator/health"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

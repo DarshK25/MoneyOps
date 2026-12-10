@@ -20,6 +20,7 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { formatDate } from "@/lib/utils";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { DetailPageSkeleton } from "@/components/ui/PageSkeletons";
 
 const STATUS_BADGE = {
     paid: "bg-[#4CBB1720] text-[#4CBB17] border-[#4CBB1740]",
@@ -274,11 +275,7 @@ export default function InvoiceDetailPage() {
     const canRecordPayment = normalizedStatus !== "paid";
 
     if (loading) {
-        return (
-            <div className="flex justify-center items-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <DetailPageSkeleton />;
     }
 
     if (!invoice) {

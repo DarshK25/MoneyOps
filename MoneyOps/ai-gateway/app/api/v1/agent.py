@@ -51,6 +51,8 @@ class AgentResponseModel(BaseModel):
     goal_progress_pct: Optional[float] = None
     cross_agent_data: Optional[Dict[str, Any]] = None
     quality: Optional[Dict[str, Any]] = None
+    visuals: Optional[List[Dict[str, Any]]] = None
+    trace_summary: Optional[List[Dict[str, Any]]] = None
 
 
 @router.post("/chat", response_model=AgentResponseModel)
@@ -139,6 +141,8 @@ async def chat_with_agent(request: AgentRequest, fastapi_request: Request):
         goal_progress_pct=result.get("goal_progress_pct"),
         cross_agent_data=result.get("cross_agent_data"),
         quality=result.get("quality"),
+        visuals=result.get("visuals"),
+        trace_summary=result.get("trace_summary"),
         errors=result.get("errors", []),
         ui_event={
             "type": "execution_result",
@@ -146,6 +150,116 @@ async def chat_with_agent(request: AgentRequest, fastapi_request: Request):
             "data": result.get("data"),
         },
     )
+
+
+class CsvTransactionRow(BaseModel):
+    description: str
+    amount: float
+    type: Optional[str] = "EXPENSE"
+    transactionDate: Optional[str] = None
+    vendor: Optional[str] = None
+
+
+class CategorizeTransactionsRequest(BaseModel):
+    rows: List[CsvTransactionRow]
+
+
+def _rule_categorize(desc: str, txn_type: str) -> Dict[str, Any]:
+    text = (desc or "").lower()
+    if txn_type == "INCOME" or any(w in text for w in ("neft cr", "rtgs cr", "payment received", "invoice", "settlement", "razorpay", "stripe")):
+        return {"category": "payment_received" if txn_type == "INCOME" else "uncategorized", "itcEligible": False, "confidence": 0.9}
+    rules = [
+        ("salaries", ("salary", "payroll", "wages", "stipend", "epf", "esic", "tds on salary")),
+        ("rent", ("rent", "lease", "coworking", "wework", "awfis", "office space")),
+        ("software", ("aws", "amazon web", "gcp", "google cloud", "azure", "vercel", "render", "github", "zoho", "notion", "slack", "figma", "saas", "openai", "groq", "subscription")),
+        ("fuel", ("hpcl", "bpcl", "iocl", "indian oil", "bharat petroleum", "petrol", "diesel", "fuel", "fastag", "toll")),
+        ("travel", ("uber", "ola", "rapido", "indigo", "air india", "vistara", "irctc", "makemytrip", "hotel", "flight", "cab")),
+        ("utilities", ("electricity", "msedcl", "bescom", "tata power", "adani electricity", "airtel", "jio", "vodafone", "broadband", "fiber", "internet", "water")),
+        ("marketing", ("google ads", "meta ads", "facebook", "linkedin", "expo", "event", "marketing", "promotion", "branding")),
+        ("hardware", ("schneider", "delta power", "polycab", "siemens", "abb", "cable", "charger", "rectifier", "switchgear", "hardware", "equipment", "components", "parts")),
+    ]
+    for cat, keywords in rules:
+        if any(kw in text for kw in keywords):
+            itc = cat in {"software", "hardware", "marketing", "rent"}
+            return {"category": cat, "itcEligible": itc, "confidence": 0.88}
+    return {"category": "uncategorized", "itcEligible": False, "confidence": 0.4}
+
+
+@router.post("/categorize-transactions")
+async def categorize_transactions(request: CategorizeTransactionsRequest, fastapi_request: Request):
+    """AI-assisted categorization for imported bank statement CSV transactions."""
+    auth_user_id = getattr(fastapi_request.state, "authenticated_user_id", None)
+    if not auth_user_id:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    rows = request.rows[:150]
+    categorized = []
+    ambiguous_indices = []
+
+    for idx, row in enumerate(rows):
+        t_type = (row.type or "EXPENSE").upper()
+        guess = _rule_categorize(row.description, t_type)
+        vendor = (row.vendor or "").strip()
+        if not vendor and row.description:
+            parts = [p.strip() for p in row.description.replace("/", " ").replace("-", " ").split() if len(p.strip()) > 2]
+            vendor = " ".join(parts[:3])[:40]
+        item = {
+            "index": idx,
+            "description": row.description,
+            "amount": abs(float(row.amount or 0)),
+            "type": t_type,
+            "transactionDate": row.transactionDate,
+            "vendor": vendor or "Unknown Vendor",
+            "category": guess["category"],
+            "itcEligible": guess["itcEligible"],
+            "confidence": guess["confidence"],
+        }
+        categorized.append(item)
+        if guess["category"] == "uncategorized" and t_type == "EXPENSE":
+            ambiguous_indices.append(idx)
+
+    # Use LLM in one batched call for ambiguous rows when available
+    if ambiguous_indices:
+        try:
+            import json as _json
+            from app.llm.multi_provider import llm_client
+
+            sample_lines = "\n".join(
+                f"{idx}: {categorized[idx]['description']} (Rs.{categorized[idx]['amount']:.0f})"
+                for idx in ambiguous_indices[:25]
+            )
+            prompt = (
+                "Categorize these Indian business bank transactions into ONE of: "
+                "hardware, salaries, fuel, rent, software, utilities, marketing, travel, uncategorized.\n"
+                "Return ONLY valid JSON array of objects: "
+                "[{\"index\": number, \"category\": string, \"vendor\": string, \"itcEligible\": boolean}]\n\n"
+                f"{sample_lines}"
+            )
+            raw = await asyncio.wait_for(
+                llm_client.simple_completion(prompt=prompt, task_type="simple", max_tokens=600),
+                timeout=8.0,
+            )
+            cleaned = (raw or "").strip()
+            if cleaned.startswith("```"):
+                cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            parsed = _json.loads(cleaned)
+            allowed = {"hardware", "salaries", "fuel", "rent", "software", "utilities", "marketing", "travel", "uncategorized"}
+            if isinstance(parsed, list):
+                for entry in parsed:
+                    i = entry.get("index")
+                    if isinstance(i, int) and 0 <= i < len(categorized):
+                        cat = str(entry.get("category", "")).lower()
+                        if cat in allowed:
+                            categorized[i]["category"] = cat
+                            categorized[i]["confidence"] = 0.82
+                        if entry.get("vendor"):
+                            categorized[i]["vendor"] = str(entry["vendor"])[:40]
+                        if isinstance(entry.get("itcEligible"), bool):
+                            categorized[i]["itcEligible"] = entry["itcEligible"]
+        except Exception as exc:
+            logger.warning("csv_llm_categorize_fallback", error=str(exc))
+
+    return {"success": True, "items": categorized}
 
 
 @router.get("/health")

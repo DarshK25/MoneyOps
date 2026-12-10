@@ -58,7 +58,9 @@ class GrowthExecutor(BaseExecutor):
         self._start_time = 0.0
 
         try:
-            if any(w in user_request for w in ["forecast", "predict", "revenue projection", "future revenue"]):
+            if any(w in user_request for w in ["lead", "prospect", "market", "competitor", "opportunity", "opportunities", "online"]):
+                result = await self._market_and_leads(state)
+            elif any(w in user_request for w in ["forecast", "predict", "revenue projection", "future revenue"]):
                 result = await self._forecast_revenue(state)
             elif any(w in user_request for w in ["upsell", "cross-sell", "expand"]):
                 result = await self._identify_upsell(state)
@@ -485,6 +487,54 @@ class GrowthExecutor(BaseExecutor):
 
         except Exception as e:
             return {"success": False, "response": f"Growth dashboard error: {str(e)}"}
+
+    async def _market_and_leads(self, state) -> Dict[str, Any]:
+        """Generate tailored market insights & qualified B2B leads for the business."""
+        try:
+            from app.services.market_intelligence_service import get_market_intelligence_payload
+
+            payload = await get_market_intelligence_payload(
+                org_uuid=state.org_id,
+                business_id=int(state.business_id) if str(state.business_id).isdigit() else 1,
+                user_id=state.user_id or "",
+                user_query=state.user_request,
+            )
+            market = payload.get("market") or {}
+            leads = market.get("leads") or []
+            profile = payload.get("profile") or {}
+            biz_name = profile.get("business_name") or "your business"
+
+            lines = [f"Market & Lead Intelligence for **{biz_name}** ({market.get('industry', 'B2B')}):"]
+            if leads:
+                lines.append(f"• Found {len(leads)} qualified B2B lead opportunities:")
+                for lead in leads[:4]:
+                    lines.append(
+                        f"  - **{lead.get('company_or_segment')}** ({lead.get('estimated_deal_inr', 'N/A')}): "
+                        f"{lead.get('outreach_angle', '')}"
+                    )
+            news_ans = (market.get("news") or {}).get("answer")
+            if news_ans:
+                lines.append(f"• Live Market Context: {news_ans[:280]}")
+
+            visuals = [
+                {
+                    "type": "lead_cards",
+                    "title": f"Qualified B2B Leads for {biz_name}",
+                    "items": leads[:4],
+                }
+            ] if leads else []
+
+            return {
+                "success": True,
+                "operation": "market_and_leads",
+                "leads": leads[:5],
+                "industry": market.get("industry"),
+                "visuals": visuals,
+                "response": "\n".join(lines),
+            }
+        except Exception as e:
+            logger.error("growth_market_leads_error", error=str(e))
+            return {"success": False, "response": f"Couldn't fetch market & lead intelligence right now: {str(e)}"}
 
     async def _find_growth_opportunities(self, org_id: str, user_id: Optional[str] = None) -> Dict[str, Any]:
         try:

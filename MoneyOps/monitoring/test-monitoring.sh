@@ -100,10 +100,10 @@ fi
 # Test 10: Check Grafana dashboards
 echo -n "Test 10: Checking Grafana dashboards... "
 DASHBOARDS=$(curl -s -u admin:admin http://localhost:3001/api/search | grep -o '"type":"dash-db"' | wc -l)
-if [ "$DASHBOARDS" -ge 8 ]; then
-    echo -e "${GREEN}✓ PASS${NC} ($DASHBOARDS dashboards found)"
+if [ "$DASHBOARDS" -ge 9 ]; then
+    echo -e "${GREEN}� PASS${NC} ($DASHBOARDS dashboards found)"
 else
-    echo -e "${YELLOW}⚠ WARNING${NC} (Only $DASHBOARDS dashboards found, expected 8)"
+    echo -e "${YELLOW}? WARNING${NC} (Only $DASHBOARDS dashboards found, expected 9)"
 fi
 
 # Test 11: Simulate service failure and check alert

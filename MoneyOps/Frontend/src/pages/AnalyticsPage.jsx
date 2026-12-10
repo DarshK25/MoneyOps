@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { InteractiveTrendCard } from "@/components/ui/trend-card";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { DashboardSkeleton } from "@/components/ui/PageSkeletons";
 import { api } from "@/lib/api";
 import { parseAppDate } from "@/lib/dateTime";
 import { formatDate } from "@/lib/utils";
@@ -320,11 +321,7 @@ Return JSON array: [{type: "warning|opportunity|success", title: "...", message:
     };
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-96">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <DashboardSkeleton />;
     }
 
     if (!data) {

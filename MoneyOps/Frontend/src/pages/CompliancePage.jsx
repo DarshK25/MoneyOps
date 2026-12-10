@@ -3,6 +3,7 @@ import { ComplianceDashboard } from "@/components/ComplianceDashboard";
 import { Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { DetailPageSkeleton } from "@/components/ui/PageSkeletons";
 import { useSearchParams } from "react-router-dom";
 
 function unwrapResponse(res) {
@@ -89,11 +90,7 @@ export default function CompliancePage() {
     }, [onboardingLoading, internalUserId, internalOrgId]);
 
     if (!isHydrated || loading || onboardingLoading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <DetailPageSkeleton />;
     }
 
     return (

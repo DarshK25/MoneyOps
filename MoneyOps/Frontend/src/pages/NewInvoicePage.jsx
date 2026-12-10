@@ -191,7 +191,6 @@ export default function NewInvoicePage() {
 
     const handleCreateClient = async () => {
         if (!newClientData.name.trim()) { toast.error("Client name is required"); return; }
-        if (!newClientData.teamActionCode?.trim()) { toast.error("Team security code is required"); return; }
         setSavingClient(true);
         try {
             const response = await api.post("/api/clients", newClientData);
@@ -272,7 +271,6 @@ export default function NewInvoicePage() {
 
     const handleCreate = async () => {
         if (!formData.clientId) { toast.error("Please select or create a client first"); return; }
-        if (!teamActionCode.trim()) { toast.error("Team security code is required"); return; }
         setLoading(true);
         try {
             const payload = {

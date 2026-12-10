@@ -1,4 +1,4 @@
-name: Keep MoneyOps backend warm
+name: Keep MoneyOps Render services warm
 
 on:
   schedule:
@@ -15,15 +15,22 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            url: https://moneyops-backend.onrender.com/actuator/health
+          - name: api-gateway
+            url: https://moneyops-api-gateway.onrender.com/actuator/health
+          - name: ai-gateway
+            url: https://moneyops-ai-gateway.onrender.com/api/v1/health/live
+          - name: voice-service
+            url: https://moneyops-voice-service.onrender.com/health/live
     steps:
-      - name: Ping backend
+      - name: Ping ${{ matrix.name }}
         run: |
-          hour=$(date -u +%H)
-          if [ "$hour" = "20" ] || [ "$hour" = "21" ]; then
-            echo "Skipping 20:00-21:59 UTC to stay under Render's 750 free instance hours."
-            exit 0
-          fi
-          curl -fsS --connect-timeout 30 --max-time 600 \
-            https://moneyops-backend.onrender.com/actuator/health/liveness \
-            || echo "Backend is still starting; the request already woke it."
+          echo "Pinging ${{ matrix.name }} at ${{ matrix.url }}"
+          curl -fsS --connect-timeout 30 --max-time 180 "${{ matrix.url }}" \
+            || echo "${{ matrix.name }} is waking up; request sent."

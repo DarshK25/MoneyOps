@@ -58,8 +58,24 @@ export function AuthProvider({ children }) {
 
   const signOut = () => {
     authClient.clearAuth();
+    localStorage.removeItem('moneyops_demo_session');
     setUser(null);
     setIsSignedIn(false);
+  };
+
+  const demoSignIn = async () => {
+    try {
+      const { data: body } = await api.post('/api/auth/demo-login');
+      const payload = body?.data || body;
+      if (!payload?.token || !payload?.userId) {
+        return { success: false, error: 'Demo session could not be initialized.' };
+      }
+      localStorage.setItem('moneyops_demo_session', 'true');
+      return applySession(payload);
+    } catch (error) {
+      console.error('Demo sign in error:', error);
+      return { success: false, error: error.message || 'Failed to launch demo workspace' };
+    }
   };
 
   const refreshUser = async () => {
@@ -145,6 +161,7 @@ export function AuthProvider({ children }) {
         isSignedIn,
         signIn,
         signUp,
+        demoSignIn,
         signOut,
         refreshUser,
         getToken,
@@ -186,6 +203,7 @@ export function useAuth() {
     isSignedIn: context.isSignedIn,
     signIn: context.signIn,
     signUp: context.signUp,
+    demoSignIn: context.demoSignIn,
     signOut: context.signOut,
     getToken: context.getToken,
     setToken: context.setToken,

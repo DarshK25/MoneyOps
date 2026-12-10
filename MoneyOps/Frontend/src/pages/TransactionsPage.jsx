@@ -19,10 +19,16 @@ import {
     Plus,
     Upload,
     Lightbulb,
+    FileSpreadsheet,
+    Download,
+    CheckCircle2,
+    Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { parseBankStatementCsv, SAMPLE_BANK_CSV } from "@/lib/csvStatementParser";
+import { TablePageSkeleton } from "@/components/ui/PageSkeletons";
 
 const CATEGORIES = [
     { value: "hardware", label: "Hardware / Parts", color: "#3B82F6" },
@@ -96,6 +102,10 @@ export default function TransactionsPage() {
     const [selectedMonth, setSelectedMonth] = useState(ALL_MONTHS_VALUE);
     const [aiInsight, setAiInsight] = useState(null);
     const [isSavingTransaction, setIsSavingTransaction] = useState(false);
+    const [csvFileName, setCsvFileName] = useState("");
+    const [csvPreviewRows, setCsvPreviewRows] = useState([]);
+    const [isCategorizingCsv, setIsCategorizingCsv] = useState(false);
+    const [isImportingCsv, setIsImportingCsv] = useState(false);
     
     const [newTransaction, setNewTransaction] = useState({
         amount: "",
@@ -298,6 +308,121 @@ export default function TransactionsPage() {
         const matchesCategory = filterCategory === "all" || txn.category === filterCategory;
         return matchesSearch && matchesCategory;
     }).sort((a, b) => new Date(b.transactionDate || b.date) - new Date(a.transactionDate || a.date));
+
+    const handleCsvText = async (text, filename) => {
+        setCsvFileName(filename || "statement.csv");
+        setIsCategorizingCsv(true);
+        try {
+            const parsed = parseBankStatementCsv(text);
+            let categorized = parsed.map((row, idx) => ({
+                ...row,
+                index: idx,
+                category: row.type === "INCOME" ? "payment_received" : "uncategorized",
+                vendor: row.vendor || row.description.split(/[\s/\-]+/).slice(0, 3).join(" "),
+                itcEligible: false,
+            }));
+
+            try {
+                const resp = await api.post("/api/v1/agent/categorize-transactions", { rows: parsed });
+                const aiItems = resp?.data?.items || resp?.items;
+                if (Array.isArray(aiItems) && aiItems.length) {
+                    categorized = aiItems;
+                }
+            } catch (aiErr) {
+                console.warn("AI categorization unavailable, using local parser defaults:", aiErr);
+            }
+
+            setCsvPreviewRows(categorized);
+            toast.success(`Parsed ${categorized.length} transaction(s) — review categories and import.`);
+        } catch (err) {
+            toast.error(err?.message || "Could not parse CSV statement");
+            setCsvPreviewRows([]);
+        } finally {
+            setIsCategorizingCsv(false);
+        }
+    };
+
+    const handleCsvFileChange = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        await handleCsvText(text, file.name);
+        event.target.value = "";
+    };
+
+    const handleDownloadSampleCsv = () => {
+        const blob = new Blob([SAMPLE_BANK_CSV], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "moneyops-sample-bank-statement.csv";
+        link.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const handleConfirmCsvImport = async () => {
+        if (!csvPreviewRows.length || isImportingCsv) return;
+        setIsImportingCsv(true);
+        try {
+            const payload = csvPreviewRows.map((row) => ({
+                amount: Number(row.amount || 0),
+                type: row.type === "INCOME" ? "INCOME" : "EXPENSE",
+                category: row.type === "INCOME" ? "payment_received" : (row.category || "uncategorized"),
+                description: row.description,
+                vendor: row.vendor || "",
+                vendorName: row.vendor || "",
+                transactionDate: row.transactionDate,
+                itcEligible: row.type === "EXPENSE" ? Boolean(row.itcEligible) : false,
+                hasReceipt: false,
+                bankMatched: true,
+                source: "CSV_IMPORT",
+            }));
+            const res = await api.post("/api/transactions/bulk-import", payload);
+            const result = res?.data ?? res ?? {};
+            const imported = result.importedCount ?? payload.length;
+            const skipped = result.skippedCount ?? 0;
+            toast.success(
+                skipped > 0
+                    ? `Imported ${imported} transaction(s) (${skipped} duplicate(s) skipped).`
+                    : `Imported ${imported} transaction(s) into your ledger!`
+            );
+            setIsUploadOpen(false);
+            setCsvPreviewRows([]);
+            setCsvFileName("");
+            api.invalidateCache("/api/transactions");
+            fetchTransactions();
+        } catch (err) {
+            toast.error(err?.message || "Failed to import CSV transactions");
+        } finally {
+            setIsImportingCsv(false);
+        }
+    };
+
+    const handleExportCsv = () => {
+        if (!filteredTransactions.length) {
+            toast.error("No transactions to export");
+            return;
+        }
+        const headers = ["Date", "Description", "Category", "Vendor", "Type", "Amount"];
+        const lines = [
+            headers.join(","),
+            ...filteredTransactions.map((t) => [
+                t.transactionDate || t.date || "",
+                `"${String(t.description || "").replace(/"/g, '""')}"`,
+                t.category || "uncategorized",
+                `"${String(t.vendor || t.vendorName || "").replace(/"/g, '""')}"`,
+                String(t.type || "").toUpperCase(),
+                Math.abs(Number(t.amount || 0)),
+            ].join(",")),
+        ];
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `moneyops-transactions-${selectedMonth}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+    };
 
     const inputStyle = {
         backgroundColor: "#1A1A1A",
@@ -502,33 +627,170 @@ export default function TransactionsPage() {
             {/* Import & Category Breakdown */}
             <div className="grid md:grid-cols-3 gap-6">
                 {/* Import Statement */}
-                <div className="mo-card">
-                    <h3 className="font-semibold text-white mb-4">Import Statement</h3>
-                    <p className="text-sm text-[#A0A0A0] mb-4">
-                        Coming soon — import bank statement CSVs to auto-capture expenses
-                    </p>
-                    <p className="text-xs text-[#666] mb-4">
-                        Download CSV from your net banking, upload it here, and let AI categorize each transaction
-                    </p>
+                <div className="mo-card flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between mb-3">
+                            <h3 className="font-semibold text-white">Import Bank Statement</h3>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#4CBB1720] text-[#4CBB17] border border-[#4CBB1740]">
+                                AI Auto-Tag
+                            </span>
+                        </div>
+                        <p className="text-sm text-[#A0A0A0] mb-3">
+                            Upload bank statement CSVs to auto-capture expenses and deposits.
+                        </p>
+                        <p className="text-xs text-[#777] mb-4">
+                            Supports HDFC, ICICI, SBI, Axis, Kotak, or any Date/Narration/Debit/Credit CSV. AI extracts vendors and categories before saving.
+                        </p>
+                    </div>
                     <Dialog open={isUploadOpen} onOpenChange={setIsUploadOpen}>
                         <DialogTrigger asChild>
-                            <button className="mo-btn-secondary w-full flex items-center justify-center gap-2">
-                                <Upload className="h-4 w-4" /> Import CSV
+                            <button className="mo-btn-secondary w-full flex items-center justify-center gap-2 hover:border-[#4CBB17]">
+                                <Upload className="h-4 w-4 text-[#4CBB17]" /> Import CSV Statement
                             </button>
                         </DialogTrigger>
-                        <DialogContent className="bg-[#111111] border-[#2A2A2A] text-white">
+                        <DialogContent className="w-[min(94vw,64rem)] max-w-5xl max-h-[90vh] overflow-y-auto bg-[#111111] border-[#2A2A2A] text-white">
                             <DialogHeader>
-                                <DialogTitle className="text-white">Import Bank Statement</DialogTitle>
+                                <DialogTitle className="flex items-center gap-2 text-white">
+                                    <FileSpreadsheet className="h-5 w-5 text-[#4CBB17]" />
+                                    Import Bank Statement CSV
+                                </DialogTitle>
                             </DialogHeader>
-                            <div className="grid gap-4 py-4">
-                                <div className="border-2 border-dashed border-[#2A2A2A] rounded-lg p-8 text-center">
-                                    <Upload className="h-8 w-8 mx-auto mb-4 text-[#666]" />
-                                    <p className="text-sm text-[#A0A0A0] mb-2">Drop CSV file here or click to upload</p>
-                                    <input type="file" accept=".csv" className="text-sm" />
+                            <div className="flex flex-col gap-4 py-3 min-w-0">
+                                <div className="border-2 border-dashed border-[#2A2A2A] rounded-xl p-6 text-center bg-[#0D0D0D]">
+                                    <Upload className="h-8 w-8 mx-auto mb-3 text-[#4CBB17]" />
+                                    <p className="text-sm text-white font-medium mb-1">
+                                        {csvFileName ? `Loaded: ${csvFileName}` : "Upload your net-banking CSV statement"}
+                                    </p>
+                                    <p className="text-xs text-[#888] mb-4">
+                                        AI automatically detects Date, Narration, Debit/Credit, Vendor, and Expense Category.
+                                    </p>
+                                    <div className="flex flex-wrap items-center justify-center gap-3">
+                                        <label className="mo-btn-primary cursor-pointer inline-flex items-center gap-2 text-sm">
+                                            <Upload className="h-4 w-4" />
+                                            Choose CSV File
+                                            <input type="file" accept=".csv,text/csv" onChange={handleCsvFileChange} className="hidden" />
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleCsvText(SAMPLE_BANK_CSV, "sample-bank-statement.csv")}
+                                            className="mo-btn-secondary inline-flex items-center gap-2 text-sm"
+                                        >
+                                            <Sparkles className="h-4 w-4 text-[#4CBB17]" />
+                                            Load Sample Statement
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={handleDownloadSampleCsv}
+                                            className="text-xs text-[#A0A0A0] hover:text-white inline-flex items-center gap-1 underline"
+                                        >
+                                            <Download className="h-3.5 w-3.5" />
+                                            Download template
+                                        </button>
+                                    </div>
                                 </div>
-                                <p className="text-xs text-[#666]">
-                                    AI will automatically categorize transactions based on description and amount patterns.
-                                </p>
+
+                                {isCategorizingCsv && (
+                                    <div className="flex items-center justify-center gap-2 py-6 text-sm text-[#A0A0A0]">
+                                        <Loader2 className="h-5 w-5 animate-spin text-[#4CBB17]" />
+                                        AI is analyzing and categorizing statement rows…
+                                    </div>
+                                )}
+
+                                {csvPreviewRows.length > 0 && !isCategorizingCsv && (
+                                    <div className="space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-sm font-semibold text-white flex items-center gap-2">
+                                                <CheckCircle2 className="h-4 w-4 text-[#4CBB17]" />
+                                                Preview &amp; Edit ({csvPreviewRows.length} rows ready)
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setCsvPreviewRows([]); setCsvFileName(""); }}
+                                                className="text-xs text-[#A0A0A0] hover:text-white"
+                                            >
+                                                Clear
+                                            </button>
+                                        </div>
+                                        <div className="max-h-72 overflow-y-auto rounded-xl border border-[#2A2A2A]">
+                                            <table className="w-full text-xs">
+                                                <thead className="bg-[#181818] sticky top-0">
+                                                    <tr className="border-b border-[#2A2A2A] text-[#888]">
+                                                        <th className="py-2 px-3 text-left">Date</th>
+                                                        <th className="py-2 px-3 text-left">Description</th>
+                                                        <th className="py-2 px-3 text-left">Vendor</th>
+                                                        <th className="py-2 px-3 text-left">Category</th>
+                                                        <th className="py-2 px-3 text-right">Amount</th>
+                                                        <th className="py-2 px-3 text-center">Type</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {csvPreviewRows.map((row, idx) => (
+                                                        <tr key={idx} className="border-b border-[#1D1D1D]">
+                                                            <td className="py-2 px-3 text-[#CCC] whitespace-nowrap">{row.transactionDate}</td>
+                                                            <td className="py-2 px-3 text-white max-w-[220px] truncate" title={row.description}>{row.description}</td>
+                                                            <td className="py-2 px-3">
+                                                                <input
+                                                                    value={row.vendor || ""}
+                                                                    onChange={(e) => {
+                                                                        const next = [...csvPreviewRows];
+                                                                        next[idx] = { ...next[idx], vendor: e.target.value };
+                                                                        setCsvPreviewRows(next);
+                                                                    }}
+                                                                    className="w-28 rounded bg-[#1A1A1A] border border-[#2A2A2A] px-2 py-1 text-white"
+                                                                />
+                                                            </td>
+                                                            <td className="py-2 px-3">
+                                                                {row.type === "INCOME" ? (
+                                                                    <span className="text-[#4CBB17] font-medium">Payment Received</span>
+                                                                ) : (
+                                                                    <select
+                                                                        value={row.category || "uncategorized"}
+                                                                        onChange={(e) => {
+                                                                            const next = [...csvPreviewRows];
+                                                                            next[idx] = { ...next[idx], category: e.target.value };
+                                                                            setCsvPreviewRows(next);
+                                                                        }}
+                                                                        className="rounded bg-[#1A1A1A] border border-[#2A2A2A] px-2 py-1 text-white"
+                                                                    >
+                                                                        {CATEGORIES.map((c) => (
+                                                                            <option key={c.value} value={c.value}>{c.label}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right font-semibold text-white">
+                                                                ₹{Number(row.amount || 0).toLocaleString("en-IN")}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-center">
+                                                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${row.type === "INCOME" ? "bg-[#4CBB1720] text-[#4CBB17]" : "bg-[#F59E0B20] text-[#F59E0B]"}`}>
+                                                                    {row.type}
+                                                                </span>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div className="flex justify-end gap-3 pt-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsUploadOpen(false)}
+                                                className="mo-btn-secondary text-sm"
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleConfirmCsvImport}
+                                                disabled={isImportingCsv}
+                                                className="mo-btn-primary text-sm flex items-center gap-2 disabled:opacity-50"
+                                            >
+                                                {isImportingCsv ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                                                {isImportingCsv ? "Importing..." : `Import ${csvPreviewRows.length} Transactions`}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </DialogContent>
                     </Dialog>
@@ -624,14 +886,12 @@ export default function TransactionsPage() {
                                 ))}
                             </SelectContent>
                         </Select>
-                        <button className="mo-btn-secondary text-sm">Export</button>
+                        <button type="button" onClick={handleExportCsv} className="mo-btn-secondary text-sm">Export</button>
                     </div>
                 </div>
 
                 {loading ? (
-                    <div className="flex items-center justify-center h-48">
-                        <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-                    </div>
+                    <TablePageSkeleton rows={6} />
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[980px] table-fixed text-sm">

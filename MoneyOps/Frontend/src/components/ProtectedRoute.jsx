@@ -53,8 +53,16 @@ export function ProtectedRoute({ children }) {
 
 function Spinner() {
     return (
-        <div className="flex min-h-screen items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <div className="flex min-h-screen bg-black p-6">
+            <div className="mx-auto w-full max-w-[1200px] space-y-6 animate-pulse">
+                <div className="h-10 w-56 rounded-lg bg-[#1C1C1C]" />
+                <div className="grid gap-4 md:grid-cols-4">
+                    {[...Array(4)].map((_, i) => (
+                        <div key={i} className="h-28 rounded-xl bg-[#161616] border border-[#222222]" />
+                    ))}
+                </div>
+                <div className="h-72 rounded-xl bg-[#161616] border border-[#222222]" />
+            </div>
         </div>
     );
 }

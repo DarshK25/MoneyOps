@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { TablePageSkeleton } from "@/components/ui/PageSkeletons";
 import { formatDate } from "@/lib/utils";
 
 const FREQUENCY_LABELS = {
@@ -364,9 +365,7 @@ export default function RecurringInvoicesPage() {
                 </div>
 
                 {loading ? (
-                    <div className="flex justify-center py-8">
-                        <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-                    </div>
+                    <TablePageSkeleton rows={5} />
                 ) : filteredInvoices.length === 0 ? (
                     <div className="text-center py-8 text-[#A0A0A0]">
                         <Calendar className="h-12 w-12 mx-auto mb-4 text-[#A0A0A0]" />

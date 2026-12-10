@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { DocumentUpload } from "@/components/DocumentUpload";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { TablePageSkeleton } from "@/components/ui/PageSkeletons";
 import { formatDate } from "@/lib/utils";
 
 const DEFAULT_BUSINESS_ID = 1;
@@ -145,11 +146,7 @@ export default function DocumentsPage() {
     );
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <TablePageSkeleton rows={6} />;
     }
 
     return (

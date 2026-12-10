@@ -160,11 +160,24 @@ async def _run_health_server():
         """Prometheus metrics endpoint"""
         return web.Response(body=generate_latest(REGISTRY), content_type=CONTENT_TYPE_LATEST)
     
-    app = web.Application()
+    @web.middleware
+    async def cors_middleware(request, handler):
+        if request.method == "OPTIONS":
+            response = web.Response(status=204)
+        else:
+            response = await handler(request)
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "*"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app = web.Application(middlewares=[cors_middleware])
     app.router.add_get("/health", health)
     app.router.add_get("/health/ready", ready)
     app.router.add_get("/health/live", live)
     app.router.add_get("/metrics", metrics)
+    app.router.add_route("OPTIONS", "/{tail:.*}", lambda r: web.Response(status=204))
     app.router.add_get("/", lambda r: web.json_response({
         "name": "MoneyOps Voice Service",
         "version": settings.VERSION,

@@ -101,11 +101,14 @@ function buildBusinessKeywords(profile) {
     )];
 }
 
-function isRelevantText(text, keywords) {
+function relevanceScore(text, keywords) {
     const haystack = String(text || "").toLowerCase();
-    if (!haystack) return false;
-    const hits = keywords.filter((keyword) => haystack.includes(keyword));
-    return hits.length >= 2 || (hits.length >= 1 && /ev|charging|fleet|subsidy|audit|infra|infrastructure|mobility|energy|utilities|charger/.test(haystack));
+    if (!haystack) return 0;
+    let score = keywords.filter((keyword) => haystack.includes(keyword)).length;
+    if (/india|b2b|market|growth|demand|enterprise|commercial|infrastructure|energy|ev|charging|software|compliance/.test(haystack)) {
+        score += 1;
+    }
+    return score;
 }
 
 function cleanSnippet(text) {
@@ -150,46 +153,45 @@ function collectCitations(marketData, profile) {
     toArray(marketData?.opportunities?.results).forEach((item) => {
         const snippet = cleanSnippet(item.content || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "opportunity",
             title: item.title || "Opportunity source",
             snippet,
             url: item.url || "",
             source: domainFromUrl(item.url),
+            relevance: relevanceScore(text, keywords),
         });
     });
 
     toArray(marketData?.competitors?.moves_results).forEach((item) => {
         const snippet = cleanSnippet(item.content || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "competitor",
             title: item.title || "Competitor source",
             snippet,
             url: item.url || "",
             source: domainFromUrl(item.url),
+            relevance: relevanceScore(text, keywords),
         });
     });
 
     toArray(marketData?.news?.raw_results).forEach((item) => {
         const snippet = cleanSnippet(item.content || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "news",
             title: item.title || "News source",
             snippet,
             url: item.url || "",
             source: domainFromUrl(item.url),
+            relevance: relevanceScore(text, keywords),
         });
     });
 
     toArray(marketData?.news?.news_items).forEach((item) => {
         const snippet = cleanSnippet(item.description || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "news",
             title: item.title || "News source",
@@ -197,6 +199,7 @@ function collectCitations(marketData, profile) {
             url: item.url || "",
             source: item.source || domainFromUrl(item.url),
             publishedAt: item.published_at || "",
+            relevance: relevanceScore(text, keywords),
         });
     });
 
@@ -210,7 +213,7 @@ function collectCitations(marketData, profile) {
     });
 
     return deduped
-        .sort((a, b) => sourceWeight(b.source) - sourceWeight(a.source))
+        .sort((a, b) => (b.relevance - a.relevance) || (sourceWeight(b.source) - sourceWeight(a.source)))
         .slice(0, 15);
 }
 
@@ -398,6 +401,7 @@ export function MarketResearchDashboard({ businessId, data, onRefresh }) {
     const signals = useMemo(() => deriveSignals(citations), [citations]);
     const insights = useMemo(() => deriveInsights(snapshot, profile, citations), [snapshot, profile, citations]);
     const buyerTargets = useMemo(() => deriveBuyerTargets(profile), [profile]);
+    const leads = toArray(marketData?.leads);
     const visibleCitations = showAllSources ? citations : citations.slice(0, 8);
 
     return (
@@ -484,6 +488,55 @@ export function MarketResearchDashboard({ businessId, data, onRefresh }) {
                         ))}
                     </div>
                 </div>
+            </div>
+
+            <div className="mo-card">
+                <div className="flex items-center justify-between mb-1">
+                    <div>
+                        <h2 className="mo-h2">AI B2B Lead Generation &amp; Qualified Prospects</h2>
+                        <p className="mo-text-secondary">Target buyers, live demand triggers, and outreach angles matched to your offerings.</p>
+                    </div>
+                    <span className="text-xs px-2.5 py-1 rounded-full bg-[#4CBB1720] text-[#4CBB17] border border-[#4CBB1740]">
+                        {leads.length} Leads
+                    </span>
+                </div>
+                {leads.length > 0 ? (
+                    <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                        {leads.map((lead, idx) => (
+                            <div key={idx} className="rounded-xl border border-[#2A2A2A] bg-[#151515] p-4 flex flex-col justify-between gap-3">
+                                <div>
+                                    <div className="flex items-start justify-between gap-2">
+                                        <p className="text-sm font-semibold text-white">{lead.company_or_segment}</p>
+                                        <span className={`text-[10px] px-2 py-0.5 rounded-md font-medium border uppercase ${PRIORITY_BADGE[lead.priority] || PRIORITY_BADGE.medium}`}>
+                                            {lead.priority || "medium"}
+                                        </span>
+                                    </div>
+                                    <p className="mt-1 text-xs text-[#60A5FA]">Target Buyer: {lead.buyer_role || "Decision Maker"}</p>
+                                    {lead.signal && <p className="mt-2 text-xs text-[#A0A0A0] leading-relaxed">{lead.signal}</p>}
+                                    {lead.why_fit && <p className="mt-2 text-xs text-[#D0D0D0]"><span className="text-[#4CBB17] font-medium">Fit:</span> {lead.why_fit}</p>}
+                                    {lead.outreach_angle && <p className="mt-1 text-xs text-[#D0D0D0]"><span className="text-[#FFB300] font-medium">Pitch:</span> {lead.outreach_angle}</p>}
+                                </div>
+                                <div className="flex items-center justify-between pt-2 border-t border-[#242424] text-xs">
+                                    <span className="font-medium text-white">Est. Deal: {lead.estimated_deal_inr || "₹2L – ₹6L"}</span>
+                                    <div className="flex items-center gap-3">
+                                        {lead.source_url && <SourceLink item={{ url: lead.source_url }} label="Signal source" />}
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate("/agent/chat")}
+                                            className="text-[#4CBB17] hover:underline font-medium"
+                                        >
+                                            Draft pitch →
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="mt-4 rounded-xl border border-dashed border-[#2A2A2A] p-6 text-center text-sm text-[#A0A0A0]">
+                        Click Refresh above to run a live lead-generation scan for your business profile.
+                    </div>
+                )}
             </div>
 
             <div className="mo-card">

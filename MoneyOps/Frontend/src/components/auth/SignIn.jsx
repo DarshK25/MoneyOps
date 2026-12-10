@@ -37,7 +37,8 @@ export function SignIn({ redirectUrl = "/" }) {
   const [loading, setLoading] = useState(false);
   const [currentTextIndex, setCurrentTextIndex] = useState(0);
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { signIn, demoSignIn } = useAuth();
+  const [demoLoading, setDemoLoading] = useState(false);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("oauth_error")) {
@@ -51,6 +52,20 @@ export function SignIn({ redirectUrl = "/" }) {
     }, 3000);
     return () => clearInterval(interval);
   }, []);
+
+
+
+  const handleDemoLogin = async () => {
+    setDemoLoading(true);
+    const result = await demoSignIn();
+    setDemoLoading(false);
+    if (result.success) {
+      toast.success("Signed into the live VoltNest Energy demo workspace!");
+      navigate("/dashboard", { replace: true });
+    } else {
+      toast.error(result.error || "Could not launch demo workspace");
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -76,6 +91,8 @@ export function SignIn({ redirectUrl = "/" }) {
       import.meta.env.VITE_OAUTH_URL || import.meta.env.VITE_API_URL || '';
     window.location.href = `${backendUrl}/oauth2/authorization/google`;
   };
+
+
 
   return (
     <div className="flex min-h-screen bg-[#0A0A0A] overflow-hidden">
@@ -328,6 +345,29 @@ export function SignIn({ redirectUrl = "/" }) {
             </svg>
             Sign in with Google
           </Button>
+
+          {/* Test / Demo Credentials */}
+          <div className="rounded-xl border border-[#4CBB1740] bg-[#101610] p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#4CBB17]">
+                Test / Demo Account
+              </span>
+              <span className="text-[11px] font-mono text-white/75 select-all">
+                recruiter@moneyops.in / MoneyOps@2026
+              </span>
+            </div>
+            <p className="text-[11px] text-[#FCD34D]">
+              Note: Your actions in this test account are being recorded.
+            </p>
+            <Button
+              type="button"
+              onClick={handleDemoLogin}
+              disabled={demoLoading}
+              className="w-full bg-[#4CBB17] hover:bg-[#3da314] text-black font-semibold text-sm"
+            >
+              {demoLoading ? "Entering Demo..." : "Enter Demo Workspace"}
+            </Button>
+          </div>
 
           <div className="text-center text-sm">
             <span className="text-white/60">Don't have an account? </span>

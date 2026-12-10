@@ -191,11 +191,81 @@ public class TransactionService {
     }
 
     public Page<TransactionDto> getTransactions(String orgId, String type, String month, int page, int size) {
+        if ((type == null || type.isBlank()) && (month == null || month.isBlank())) {
+            return getAllTransactions(orgId, page, size);
+        }
         List<TransactionDto> transactions = getTransactions(orgId, type, month, null);
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "transactionDate"));
         int start = Math.min((int) pageable.getOffset(), transactions.size());
         int end = Math.min(start + pageable.getPageSize(), transactions.size());
         return new PageImpl<>(transactions.subList(start, end), pageable, transactions.size());
+    }
+
+    public Map<String, Object> bulkImportTransactions(List<TransactionDto> items, String orgId, String userId) {
+        if (orgId == null || orgId.isBlank()) {
+            throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
+        }
+        if (items == null || items.isEmpty()) {
+            return Map.of("importedCount", 0, "skippedCount", 0, "failedCount", 0, "errors", List.of(), "transactions", List.of());
+        }
+
+        java.util.Set<String> existingKeys = transactionStore.findAllByOrgId(orgId).stream()
+                .map(Transaction::getIdempotencyKey)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        List<TransactionDto> imported = new java.util.ArrayList<>();
+        List<String> errors = new java.util.ArrayList<>();
+        int skipped = 0;
+
+        for (int i = 0; i < items.size(); i++) {
+            TransactionDto dto = items.get(i);
+            try {
+                if (dto.getType() == null || dto.getType().isBlank()) {
+                    dto.setType("EXPENSE");
+                }
+                if (dto.getTransactionDate() == null) {
+                    dto.setTransactionDate(LocalDate.now());
+                }
+                if (dto.getSource() == null || dto.getSource().isBlank()) {
+                    dto.setSource("CSV_IMPORT");
+                }
+                if (dto.getIdempotencyKey() == null || dto.getIdempotencyKey().isBlank()) {
+                    String desc = dto.getDescription() != null ? dto.getDescription().trim().toLowerCase() : "";
+                    String amt = dto.getAmount() != null ? dto.getAmount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() : "0.00";
+                    dto.setIdempotencyKey("csv:" + dto.getType().toUpperCase() + ":" + dto.getTransactionDate() + ":" + amt + ":" + desc.hashCode());
+                }
+                if (existingKeys.contains(dto.getIdempotencyKey())) {
+                    skipped++;
+                    continue;
+                }
+                transactionValidator.validate(dto);
+
+                Transaction transaction = transactionMapper.toEntity(dto);
+                transaction.setOrgId(orgId);
+                transaction.setCreatedBy(userId);
+                transaction.setUpdatedBy(userId);
+                transaction.setBankMatched(true);
+                if (transaction.getCurrency() == null) {
+                    transaction.setCurrency("INR");
+                }
+                complianceMetadataService.normalizeTransaction(transaction);
+                Transaction saved = transactionStore.save(transaction);
+                existingKeys.add(saved.getIdempotencyKey());
+                publishTransactionEvent(saved, "TRANSACTION_CREATED", "Imported from bank statement CSV");
+                imported.add(transactionMapper.toDto(saved));
+            } catch (Exception e) {
+                errors.add("Row " + (i + 1) + ": " + e.getMessage());
+            }
+        }
+
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("importedCount", imported.size());
+        summary.put("skippedCount", skipped);
+        summary.put("failedCount", errors.size());
+        summary.put("errors", errors);
+        summary.put("transactions", imported);
+        return summary;
     }
 
     public BigDecimal getTotalIncome(String orgId) {

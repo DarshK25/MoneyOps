@@ -137,11 +137,11 @@ try {
     $headers = @{Authorization = "Basic $encodedCredentials"}
     $response = Invoke-RestMethod -Uri "http://localhost:3001/api/search" -Headers $headers -UseBasicParsing
     $dashboardCount = ($response | Where-Object { $_.type -eq "dash-db" }).Count
-    if ($dashboardCount -ge 8) {
-        Write-Host "✓ PASS ($dashboardCount dashboards found)" -ForegroundColor Green
+    if ($dashboardCount -ge 9) {
+        Write-Host "� PASS ($dashboardCount dashboards found)" -ForegroundColor Green
         $testsPassed++
     } else {
-        Write-Host "⚠ WARNING (Only $dashboardCount dashboards found, expected 8)" -ForegroundColor Yellow
+        Write-Host "? WARNING (Only $dashboardCount dashboards found, expected 9)" -ForegroundColor Yellow
         $testsPassed++
     }
 } catch {

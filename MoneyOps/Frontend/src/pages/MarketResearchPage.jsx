@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import { MarketResearchDashboard } from "@/components/MarketResearchDashboard";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { MarketResearchSkeleton } from "@/components/ui/PageSkeletons";
 
 export default function MarketResearchPage() {
     const [isHydrated, setIsHydrated] = useState(false);
@@ -48,11 +49,7 @@ export default function MarketResearchPage() {
     }
 
     if (!isHydrated || onboardingLoading || loading) {
-        return (
-            <div className="flex h-64 items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <MarketResearchSkeleton />;
     }
 
     if (!orgId) {

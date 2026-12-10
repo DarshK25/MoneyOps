@@ -5,6 +5,7 @@ import { parseAppDate } from "@/lib/dateTime";
 import { formatDate } from "@/lib/utils";
 import { useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { CashflowSkeleton } from "@/components/ui/PageSkeletons";
 
 const FORECAST_WINDOWS = [7, 30, 90];
 
@@ -267,11 +268,7 @@ export default function CashflowPage() {
     }, [cashFlowData]);
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <CashflowSkeleton />;
     }
 
     return (

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Calculator, TrendingUp, AlertCircle, CheckCircle, Loader2, RefreshCw, ArrowUpRight, ArrowDownRight, IndianRupee } from "lucide-react";
 import { toast } from "sonner";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { DetailPageSkeleton } from "@/components/ui/PageSkeletons";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 
@@ -119,11 +120,7 @@ export default function FinancesPage() {
     ], [overdueCount]);
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <DetailPageSkeleton />;
     }
 
     return (

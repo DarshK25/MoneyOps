@@ -57,39 +57,45 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
 
     const waitForVoiceService = useCallback(async () => {
         const configuredBase = (import.meta.env.VITE_VOICE_SERVICE_URL || "").replace(/\/$/, "");
-        const healthUrl = configuredBase
-            ? `${configuredBase}/health`
-            : "https://moneyops-voice-service.onrender.com/health";
-        const deadline = Date.now() + 60000; // 60 seconds timeout
+        const isLocal =
+            typeof window !== "undefined" &&
+            (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+        // Prefer same-origin Vercel proxy in production (eliminates CORS failures on cold/warm probes);
+        // fall back to direct health URL if running locally or configured explicitly.
+        const candidateUrls = isLocal && configuredBase
+            ? [`${configuredBase}/health/live`, `${configuredBase}/health`]
+            : [
+                "/voice-health/live",
+                configuredBase ? `${configuredBase}/health/live` : "https://moneyops-voice-service.onrender.com/health/live",
+            ];
+        const deadline = Date.now() + 75000; // 75 seconds timeout for Render free-tier cold start
         let elapsedSeconds = 0;
 
         while (Date.now() < deadline) {
-            const controller = new AbortController();
-            const requestTimeout = setTimeout(() => controller.abort(), 5000);
-            try {
-                const response = await fetch(healthUrl, {
-                    signal: controller.signal,
-                    cache: "no-store",
-                    mode: "cors",
-                });
-                clearTimeout(requestTimeout);
-                if (response.ok) {
-                    // Service is ready
-                    return true;
+            for (const healthUrl of candidateUrls) {
+                const controller = new AbortController();
+                const requestTimeout = setTimeout(() => controller.abort(), 8000);
+                try {
+                    const response = await fetch(healthUrl, {
+                        signal: controller.signal,
+                        cache: "no-store",
+                    });
+                    clearTimeout(requestTimeout);
+                    if (response.ok) {
+                        return true;
+                    }
+                } catch {
+                    clearTimeout(requestTimeout);
                 }
-            } catch (error) {
-                // The free Render instance is likely still waking up.
-                clearTimeout(requestTimeout);
             }
-            
-            // Update toast with elapsed time
+
             elapsedSeconds += 2;
-            toast.loading(`Waking service... ${elapsedSeconds}s`, {
+            toast.loading(`Waking voice service… ${elapsedSeconds}s (free tier cold start)`, {
                 id: "voice-service-wake",
-                duration: 65000,
+                duration: Infinity,
             });
-            
-            await new Promise((resolve) => setTimeout(resolve, 2000)); // Poll every 2 seconds
+
+            await new Promise((resolve) => setTimeout(resolve, 2000));
         }
         return false;
     }, []);
@@ -107,12 +113,12 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
         const wakeToastId = "voice-service-wake";
         toast.loading("Waking the voice service. Free instances can take up to a minute.", {
             id: wakeToastId,
-            duration: 65000,
+            duration: Infinity,
         });
         try {
             const isReady = await waitForVoiceService();
             if (!isReady) {
-                toast.error("Voice service took too long to start. Please try again in a moment.", {
+                toast.error("Voice service is still warming up. Please tap Call again in a few seconds.", {
                     id: wakeToastId,
                     duration: 8000,
                 });
@@ -120,7 +126,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
                 setIsConnect(false);
                 return;
             }
-            toast.success("Connected!", { id: wakeToastId, duration: 2000 });
+            toast.success("Voice service ready! Connecting call…", { id: wakeToastId, duration: 2500 });
 
             const userId = internalUserId;
             const sessionToken = await authClient.getToken();

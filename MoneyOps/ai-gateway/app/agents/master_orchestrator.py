@@ -190,15 +190,53 @@ class MasterOrchestrator:
                 conversation_history=conversation_history or [],
             )
             role = INTENT_TO_ROLE.get(classification.intent, AgentRole.FINANCE_OPS)
+            roles = [role]
+            msg_lower = (user_message or "").lower()
+            is_holistic = any(
+                kw in msg_lower
+                for kw in (
+                    "how is the business",
+                    "hows the business",
+                    "how's the business",
+                    "business going",
+                    "health score",
+                    "business health",
+                    "why is our",
+                    "why is my",
+                    "full review",
+                    "executive",
+                    "briefing",
+                    "overall",
+                    "everything",
+                    "online presence",
+                    "leads",
+                    "growth and",
+                )
+            )
+            if is_holistic:
+                for collab_role in (
+                    AgentRole.FINANCE_OPS,
+                    AgentRole.COLLECTIONS,
+                    AgentRole.COMPLIANCE,
+                    AgentRole.GROWTH,
+                ):
+                    if collab_role not in roles:
+                        roles.append(collab_role)
+                # Ensure FINANCE_OPS runs first so shared_memory is seeded for peer agents
+                if AgentRole.FINANCE_OPS in roles and roles[0] != AgentRole.FINANCE_OPS:
+                    roles.remove(AgentRole.FINANCE_OPS)
+                    roles.insert(0, AgentRole.FINANCE_OPS)
+
             logger.info(
                 "intent_routing",
                 intent=classification.intent.value,
                 confidence=round(float(classification.confidence), 3),
                 primary_agent=classification.primary_agent.value,
                 role=role.value,
+                collaborative_plan=[r.value for r in roles],
                 reasoning=(classification.reasoning or "")[:160],
             )
-            return [role], classification
+            return roles, classification
         except Exception as e:
             logger.error("intent_routing_error", error=str(e))
             return [self._select_executor_fallback(user_message)], None
@@ -318,6 +356,7 @@ class MasterOrchestrator:
 
             all_agent_outputs = {}
             agents_run = []
+            trace_summary = []
             plan_index = 0
 
             while plan_index < len(execution_plan) and state.iteration < state.max_iterations:
@@ -333,7 +372,15 @@ class MasterOrchestrator:
                     state.delegation_target = ""
                     state.delegation_message = ""
                 else:
-                    delegated_request = user_message
+                    # For supporting collaborative agents on holistic requests, pass a clear domain prompt
+                    if plan_index > 0 and current_role == AgentRole.COLLECTIONS:
+                        delegated_request = "collections dashboard and overdue"
+                    elif plan_index > 0 and current_role == AgentRole.COMPLIANCE:
+                        delegated_request = "compliance dashboard and upcoming deadlines"
+                    elif plan_index > 0 and current_role == AgentRole.GROWTH:
+                        delegated_request = "growth dashboard and market opportunities"
+                    else:
+                        delegated_request = user_message
 
                 original_request = state.user_request
                 state.user_request = delegated_request
@@ -365,6 +412,14 @@ class MasterOrchestrator:
                 )
                 all_agent_outputs[executor.name] = executor_output
                 agents_run.append(executor.name)
+                trace_summary.append({
+                    "agent": executor.name,
+                    "role": current_role.value,
+                    "operation": str(executor_output.get("operation") or "analyze"),
+                    "status": "completed" if executor_output.get("success", True) else "attention",
+                    "duration_ms": executor_duration_ms,
+                    "summary": str(executor_output.get("response") or "")[:180],
+                })
                 execution_records.append(
                     quality_pipeline.record_from_output(
                         contract, executor.name, executor_output, executor_duration_ms
@@ -494,12 +549,26 @@ class MasterOrchestrator:
                     },
                 )
 
+            merged_visuals: List[Dict[str, Any]] = []
+            seen_visual_keys = set()
+            for agent_out in [primary_output, *all_agent_outputs.values()]:
+                if isinstance(agent_out, dict) and isinstance(agent_out.get("visuals"), list):
+                    for block in agent_out["visuals"]:
+                        if not isinstance(block, dict):
+                            continue
+                        key = (block.get("type"), block.get("title"))
+                        if key not in seen_visual_keys:
+                            seen_visual_keys.add(key)
+                            merged_visuals.append(block)
+
             response = {
                 "success": not errors and primary_output.get("success", True),
                 "message": selected_message,
                 "agent_type": executor_role.value,
                 "executor": primary_executor.name,
                 "data": primary_output,
+                "visuals": merged_visuals,
+                "trace_summary": trace_summary,
                 "cross_agent_data": cross_agent_data,
                 "agents_involved": agents_run,
                 "delegation_chain": [r.value for r in execution_plan],

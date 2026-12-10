@@ -4,16 +4,25 @@
  * by pinging health endpoints every 10 minutes.
  */
 
-const SERVICES = [
-    { name: 'ai-gateway', url: 'https://moneyops-ai-gateway.onrender.com/health' },
-    { name: 'api-gateway', url: 'https://moneyops-api-gateway.onrender.com/health' },
-    { name: 'backend', url: 'https://moneyops-backend.onrender.com/health' },
-    { name: 'voice-service', url: 'https://moneyops-voice-service.onrender.com/health' },
-];
+const IS_LOCALHOST =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
-const PING_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const SERVICES = IS_LOCALHOST
+    ? [
+        { name: 'ai-gateway', url: '/api/v1/health/live', mode: 'cors' },
+        { name: 'backend', url: '/api/auth/login', mode: 'no-cors', method: 'HEAD' },
+      ]
+    : [
+        { name: 'ai-gateway', url: '/api/v1/health/live', mode: 'cors' },
+        { name: 'api-gateway', url: '/health/api-gateway', mode: 'cors' },
+        { name: 'backend', url: '/health/backend', mode: 'cors' },
+        { name: 'voice-service', url: '/voice-health/live', mode: 'cors' },
+      ];
+
+const PING_INTERVAL_MS = 8 * 60 * 1000; // 8 minutes (safely under Render 15m idle sleep)
 const STORAGE_KEY = 'moneyops:last-keepalive-ping';
-const MIN_PING_INTERVAL_MS = 9 * 60 * 1000; // Don't ping more than once every 9 minutes
+const MIN_PING_INTERVAL_MS = 7 * 60 * 1000; // Don't ping more than once every 7 minutes
 
 class KeepAliveService {
     constructor() {
@@ -53,18 +62,18 @@ class KeepAliveService {
      */
     async pingService(service) {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
+        const timeout = setTimeout(() => controller.abort(), 8000);
 
         try {
             const response = await fetch(service.url, {
-                method: 'GET',
+                method: service.method || 'GET',
                 signal: controller.signal,
                 cache: 'no-store',
-                mode: 'cors',
+                mode: service.mode || 'cors',
             });
             clearTimeout(timeout);
             
-            if (response.ok) {
+            if (response.ok || response.type === 'opaque') {
                 console.debug(`[KeepAlive] ✓ ${service.name} is awake`);
                 return true;
             } else {

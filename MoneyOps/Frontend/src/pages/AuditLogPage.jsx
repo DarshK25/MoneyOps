@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@clerk/clerk-react";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { TablePageSkeleton } from "@/components/ui/PageSkeletons";
 import { Loader2, ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { formatAppDateTime } from "@/lib/dateTime";
@@ -88,9 +89,8 @@ export default function AuditLogPage() {
                         <tbody className="divide-y divide-[#2A2A2A]">
                             {loading && logs.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-6 py-12 text-center">
-                                        <Loader2 className="h-6 w-6 animate-spin text-[#4CBB17] mx-auto mb-2" />
-                                        <p className="text-[#A0A0A0]">Loading logs...</p>
+                                    <td colSpan="6" className="px-6 py-4">
+                                        <TablePageSkeleton rows={6} />
                                     </td>
                                 </tr>
                             ) : logs.length === 0 ? (

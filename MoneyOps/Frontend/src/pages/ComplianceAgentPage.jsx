@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ComplianceDashboard } from "@/components/ComplianceDashboard";
+import { DetailPageSkeleton } from "@/components/ui/PageSkeletons";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 
@@ -30,11 +31,7 @@ export default function ComplianceAgentPage() {
     }
 
     if (!isHydrated || loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-            </div>
-        );
+        return <DetailPageSkeleton />;
     }
 
     return (

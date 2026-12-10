@@ -17,8 +17,8 @@ from app.rag.evaluate_standalone import (
 from app.rag.loaders import (
     PlainTextLoader,
     MarkdownLoader,
-    HTMLLoader,
-    JSONLoader,
+    HtmlLoader,
+    JsonLoader,
     resolve_loader,
 )
 
@@ -133,8 +133,8 @@ def test_markdown_loader():
 
 
 def test_html_loader():
-    """Test HTMLLoader."""
-    loader = HTMLLoader()
+    """Test HtmlLoader."""
+    loader = HtmlLoader()
     content = b"<html><body><h1>Title</h1><p>Content here</p></body></html>"
     docs = loader.load(content, "test.html")
     
@@ -147,8 +147,8 @@ def test_html_loader():
 
 
 def test_html_loader_strips_script_style():
-    """Test HTMLLoader removes script and style tags."""
-    loader = HTMLLoader()
+    """Test HtmlLoader removes script and style tags."""
+    loader = HtmlLoader()
     content = b"<html><head><style>body{color:red;}</style></head><body><script>alert('hi');</script><p>Visible</p></body></html>"
     docs = loader.load(content, "test.html")
     
@@ -160,8 +160,8 @@ def test_html_loader_strips_script_style():
 
 
 def test_json_loader():
-    """Test JSONLoader."""
-    loader = JSONLoader()
+    """Test JsonLoader."""
+    loader = JsonLoader()
     content = b'{"question": "What is GST?", "answer": "Goods and Services Tax"}'
     docs = loader.load(content, "test.json")
     
@@ -181,10 +181,10 @@ def test_resolve_loader():
     assert isinstance(loader, MarkdownLoader), f"Expected MarkdownLoader, got {type(loader)}"
     
     loader = resolve_loader("page.html")
-    assert isinstance(loader, HTMLLoader), f"Expected HTMLLoader, got {type(loader)}"
+    assert isinstance(loader, HtmlLoader), f"Expected HtmlLoader, got {type(loader)}"
     
     loader = resolve_loader("data.json")
-    assert isinstance(loader, JSONLoader), f"Expected JSONLoader, got {type(loader)}"
+    assert isinstance(loader, JsonLoader), f"Expected JsonLoader, got {type(loader)}"
     
     print("✓ test_resolve_loader PASSED")
 
@@ -203,9 +203,9 @@ def run_all_tests():
         ("NDCG Calculation", test_ndcg_calculation),
         ("PlainTextLoader", test_plaintext_loader),
         ("MarkdownLoader", test_markdown_loader),
-        ("HTMLLoader", test_html_loader),
-        ("HTMLLoader - Script/Style Removal", test_html_loader_strips_script_style),
-        ("JSONLoader", test_json_loader),
+        ("HtmlLoader", test_html_loader),
+        ("HtmlLoader - Script/Style Removal", test_html_loader_strips_script_style),
+        ("JsonLoader", test_json_loader),
         ("Loader Resolution", test_resolve_loader),
     ]
     

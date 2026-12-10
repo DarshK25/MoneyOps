@@ -9,6 +9,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { CardGridSkeleton } from "@/components/ui/PageSkeletons";
 import { Textarea } from "@/components/ui/textarea";
 import {
     Plus,
@@ -212,10 +213,6 @@ export default function ClientsPage() {
     const handleCreateClient = async () => {
         if (!formData.name.trim()) {
             toast.error("Client name is required");
-            return;
-        }
-        if (!formData.teamActionCode?.trim()) {
-            toast.error("Team security code is required");
             return;
         }
         setSaving(true);
@@ -434,9 +431,7 @@ export default function ClientsPage() {
             </div>
 
             {loading ? (
-                <div className="flex justify-center p-20">
-                    <Loader2 className="h-8 w-8 animate-spin mo-accent" />
-                </div>
+                <CardGridSkeleton count={6} />
             ) : filteredClients.length === 0 ? (
                 <div className="mo-card text-center py-20 flex flex-col items-center">
                     <Users className="h-12 w-12 text-[#2A2A2A] mb-4" />

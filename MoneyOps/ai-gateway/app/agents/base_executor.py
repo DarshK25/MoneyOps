@@ -435,9 +435,11 @@ class FinanceExecutor(BaseExecutor):
             return "record payment"
         if re.search(r"\b(record|add)\b.{0,40}\bexpense\b", text) or re.search(r"\bspent\b", text):
             return "record expense"
+        if any(w in text for w in ["health score", "health check", "why is our", "why is my", "score so low", "online presence", "web presence", "internet presence"]):
+            return "financial summary"
         if self._is_client_revenue_request(user_request):
             return "client revenue analysis"
-        if any(w in text for w in ["balance", "cash position", "how much", "revenue", "profit", "financial", "earnings", "income"]):
+        if any(w in text for w in ["balance", "cash position", "how much", "revenue", "profit", "financial", "earnings", "income", "expense", "spending", "transaction"]):
             return "check balance"
         if any(w in text for w in ["invoice", "pending", "overdue", "due"]):
             return "query invoices"
@@ -655,102 +657,88 @@ Return JSON:
             return {"success": False, "response": f"Error: {str(e)}"}
 
     async def _check_balance(self, state: ExecutionState) -> Dict[str, Any]:
-        """Enhanced balance check with comprehensive financial overview"""
+        """Enhanced balance, cash position, and expense check with full workspace context & visuals."""
         try:
-            # Defensive check for backend availability
             if self.backend is None:
                 logger.error("backend_unavailable_in_check_balance", agent=self.name)
                 return {"success": False, "response": "Backend service is temporarily unavailable. Please try again."}
-            
-            # Fetch comprehensive data
-            results = await asyncio.gather(
-                self.backend.get_finance_metrics(state.business_id, state.org_id, state.user_id),
-                self.backend.get_invoices(state.org_id, limit=100, user_id=state.user_id),
-                self.backend.get_clients(state.org_id, limit=100, user_id=state.user_id),
-                return_exceptions=True
-            )
-            
-            metrics_resp = results[0]
-            m = metrics_resp.data if not isinstance(metrics_resp, Exception) and getattr(metrics_resp, "success", False) else None
-            
-            invoices_resp = results[1]
-            invoices = []
-            if not isinstance(invoices_resp, Exception) and getattr(invoices_resp, "success", False):
-                invoices = invoices_resp.data if isinstance(invoices_resp.data, list) else self._items(invoices_resp.data)
-            
-            clients_data = results[2]
-            clients = clients_data if not isinstance(clients_data, Exception) and isinstance(clients_data, list) else []
-            
-            snapshot_used = False
-            if not m:
-                m = self._snapshot_finance(state)
-                snapshot_used = bool(m)
-            if not m:
-                return {"success": False, "response": "I couldn't fetch your financial data right now. Please try again."}
 
-            revenue = float(m.get('revenue', 0))
-            expenses = float(m.get('expenses', 0))
-            profit = float(m.get('netProfit', 0))
-            margin = (profit / max(revenue, 1)) * 100 if revenue > 0 else 0
-            
-            # Calculate cash flow and outstanding receivables
+            from app.context.workspace_context import build_business_visuals, load_workspace_context
+
+            ctx = await load_workspace_context(
+                self.backend,
+                org_id=state.org_id,
+                user_id=state.user_id,
+                business_id=state.business_id,
+                context_snapshot=state.context_snapshot,
+            )
+
+            m = ctx["metrics"]
+            invoices = ctx["invoices"]
+            clients = ctx["clients"]
+            health = ctx["health"]
+            revenue = float(m.get("revenue", 0))
+            expenses = float(m.get("expenses", 0))
+            profit = float(m.get("net_profit", 0))
+            margin = float(m.get("margin_pct", 0))
+
             pending_invoices = [i for i in invoices if i.get("status") in ("SENT", "DRAFT")]
             overdue_invoices = [i for i in invoices if i.get("status") == "OVERDUE"]
             paid_invoices = [i for i in invoices if i.get("status") == "PAID"]
-            
-            outstanding_receivables = sum(float(i.get("totalAmount", 0)) for i in pending_invoices)
-            overdue_amt = sum(float(i.get("totalAmount", 0)) for i in overdue_invoices)
-            collected_amt = sum(float(i.get("totalAmount", 0)) for i in paid_invoices)
-            
-            # Build comprehensive response
-            response_parts = []
-            
-            # Cash position
-            cash_position = profit  # Simplified - could be more sophisticated
-            if cash_position > 0:
-                response_parts.append(f"💰 Cash Position: ₹{cash_position:,.0f}")
-            else:
-                response_parts.append(f"⚠️ Cash Position: -₹{abs(cash_position):,.0f} (deficit)")
-            
-            # Core financials
-            response_parts.append(f"Revenue: ₹{revenue:,.0f}")
-            response_parts.append(f"Expenses: ₹{expenses:,.0f}")
-            response_parts.append(f"Net Profit: ₹{profit:,.0f} ({margin:.1f}% margin)")
-            
-            # Receivables
-            if outstanding_receivables > 0:
-                response_parts.append(f"\n💸 Outstanding Receivables: ₹{outstanding_receivables:,.0f} from {len(pending_invoices)} pending invoice{'s' if len(pending_invoices) != 1 else ''}")
-            
+
+            outstanding_receivables = sum(float(i.get("totalAmount", 0) or 0) for i in pending_invoices)
+            overdue_amt = sum(float(i.get("totalAmount", 0) or 0) for i in overdue_invoices)
+            collected_amt = sum(float(i.get("totalAmount", 0) or 0) for i in paid_invoices)
+
+            self.share_context_with("workspace_context", ctx, state)
+            self.share_context_with("invoices", invoices, state)
+            self.share_context_with("clients", clients, state)
+            self.share_context_with("revenue", revenue, state)
+            self.share_context_with("expenses", expenses, state)
+            self.share_context_with("profit", profit, state)
+
+            top_cats = list(ctx.get("expense_by_category", {}).items())[:3]
+            cat_str = ", ".join(f"{cat}: ₹{amt:,.0f}" for cat, amt in top_cats)
+
+            parts = [
+                f"**{ctx['org_name']}** Cash & Financial Position:",
+                f"• Revenue: ₹{revenue:,.0f} | Expenses: ₹{expenses:,.0f} | Net Profit: ₹{profit:,.0f} ({margin:.1f}% margin)",
+                f"• Business Health Score: {health['score']}/100 ({health['grade']})",
+            ]
+            if collected_amt > 0 or outstanding_receivables > 0:
+                parts.append(
+                    f"• Receivables: ₹{collected_amt:,.0f} collected ({health['collection_rate']:.1f}% collection rate), "
+                    f"₹{outstanding_receivables:,.0f} pending ({len(pending_invoices)} invoices)"
+                )
             if overdue_amt > 0:
-                response_parts.append(f"⚠️ Overdue: ₹{overdue_amt:,.0f} from {len(overdue_invoices)} invoice{'s' if len(overdue_invoices) != 1 else ''} - immediate action needed!")
-            
-            if collected_amt > 0:
-                collection_rate = (collected_amt / (collected_amt + outstanding_receivables + overdue_amt)) * 100 if (collected_amt + outstanding_receivables + overdue_amt) > 0 else 0
-                response_parts.append(f"✅ Collected: ₹{collected_amt:,.0f} ({collection_rate:.1f}% collection rate)")
-            
-            # Client info
-            if len(clients) > 0:
-                active_clients = len([c for c in clients if c.get("status") == "ACTIVE"])
-                response_parts.append(f"\n👥 Clients: {active_clients} active")
-            
-            if snapshot_used:
-                response_parts.append("\n(Using last workspace snapshot)")
-            
-            response = " | ".join(response_parts[:3]) + "\n" + "\n".join(response_parts[3:])
-            
+                parts.append(
+                    f"• Overdue Alert: ₹{overdue_amt:,.0f} overdue across {len(overdue_invoices)} invoice(s) — prioritize follow-up"
+                )
+            if cat_str:
+                parts.append(f"• Top Expense Categories: {cat_str}")
+
+            focus = "expenses" if "expense" in (state.user_request or "").lower() else "balance"
+            visuals = build_business_visuals(ctx, focus=focus)
+
             return {
                 "success": True,
                 "operation": "balance_check",
-                "response": response,
+                "response": "\n".join(parts),
+                "org_name": ctx["org_name"],
+                "health_score": health,
+                "top_clients": ctx["top_clients"][:5],
+                "expense_by_category": ctx["expense_by_category"],
+                "visuals": visuals,
                 "data": {
-                    "cash_position": cash_position,
+                    "cash_position": profit,
                     "revenue": revenue,
                     "expenses": expenses,
                     "profit": profit,
                     "margin": margin,
                     "outstanding_receivables": outstanding_receivables,
                     "overdue_amount": overdue_amt,
-                }
+                    "health_score": health["score"],
+                },
             }
         except Exception as e:
             logger.error("check_balance_exception", error=str(e), backend_type=type(self.backend).__name__ if self.backend is not None else "None", exc_info=True)
@@ -842,10 +830,25 @@ Return JSON:
                 response_parts.append(f"\n💰 Collection Rate: {collection_rate:.1f}%")
             
             resp = "".join(response_parts)
+            visuals = []
+            try:
+                from app.context.workspace_context import build_business_visuals, load_workspace_context
+                ctx = await load_workspace_context(
+                    self.backend,
+                    org_id=state.org_id,
+                    user_id=state.user_id,
+                    business_id=state.business_id,
+                    context_snapshot=state.context_snapshot,
+                )
+                visuals = build_business_visuals(ctx, focus="invoices")
+            except Exception:
+                visuals = []
+
             return {
                 "success": True,
                 "operation": "invoice_query",
                 "response": resp,
+                "visuals": visuals,
                 "data": {
                     "total": len(invoices),
                     "draft": len(draft),
@@ -913,73 +916,63 @@ Return JSON:
 
     async def _get_financial_summary(self, state: ExecutionState) -> Dict[str, Any]:
         """
-        Fetch comprehensive financial data and provide natural, conversational summary.
-        This is the core method for general business health queries.
+        Fetch comprehensive workspace context (org profile, metrics, invoices, clients,
+        transactions, compliance, health score, and online presence when relevant) and
+        return grounded prose + visual blocks.
         """
         try:
-            # Defensive check for backend availability
             if self.backend is None:
                 logger.error("backend_unavailable_in_financial_summary", agent=self.name)
                 return {"success": False, "response": "Backend service is temporarily unavailable. Please try again."}
-            
-            # Fetch ALL financial data in parallel for complete picture
-            results = await asyncio.gather(
-                self.backend.get_finance_metrics(state.business_id, state.org_id, state.user_id),
-                self.backend.get_invoices(state.org_id, limit=100, user_id=state.user_id),
-                self.backend.get_clients(state.org_id, limit=100, user_id=state.user_id),
-                return_exceptions=True
+
+            from app.context.workspace_context import build_business_visuals, load_workspace_context
+
+            req_lower = (state.user_request or "").lower()
+            wants_web = any(
+                kw in req_lower
+                for kw in ("online", "internet", "web", "market", "competitor", "presence", "lead", "news", "reputation", "website")
             )
 
-            # Extract metrics
-            metrics_resp = results[0]
-            metrics = {}
-            if not isinstance(metrics_resp, Exception) and getattr(metrics_resp, "success", False):
-                metrics = metrics_resp.data or {}
-            
-            # Extract invoices
-            invoices_resp = results[1]
-            invoices = []
-            if not isinstance(invoices_resp, Exception) and getattr(invoices_resp, "success", False):
-                invoices = invoices_resp.data if isinstance(invoices_resp.data, list) else self._items(invoices_resp.data)
-            
-            # Extract clients
-            clients_data = results[2]
-            clients = []
-            if not isinstance(clients_data, Exception):
-                clients = clients_data if isinstance(clients_data, list) else []
+            ctx = await load_workspace_context(
+                self.backend,
+                org_id=state.org_id,
+                user_id=state.user_id,
+                business_id=state.business_id,
+                context_snapshot=state.context_snapshot,
+                include_web=wants_web,
+                web_query=state.user_request if wants_web else "",
+            )
 
-            # Try snapshot if no fresh data
-            snapshot_used = False
-            if not metrics:
-                metrics = self._snapshot_finance(state)
-                snapshot_used = bool(metrics)
-            if not isinstance(metrics, dict):
-                metrics = {}
+            m = ctx["metrics"]
+            invoices = ctx["invoices"]
+            clients = ctx["clients"]
+            transactions = ctx["transactions"]
+            health = ctx["health"]
+            org_profile = ctx["org_profile"]
 
-            # Calculate comprehensive stats
-            revenue = float(metrics.get("revenue", 0))
-            expenses = float(metrics.get("expenses", 0))
-            profit = float(metrics.get("netProfit", 0))
-            margin = (profit / max(revenue, 1)) * 100 if revenue > 0 else 0
-            
-            # Categorize invoices
+            revenue = float(m.get("revenue", 0))
+            expenses = float(m.get("expenses", 0))
+            profit = float(m.get("net_profit", 0))
+            margin = float(m.get("margin_pct", 0))
+
             paid_invoices = [i for i in invoices if i.get("status") == "PAID"]
             pending_invoices = [i for i in invoices if i.get("status") in ("DRAFT", "SENT")]
             overdue_invoices = [i for i in invoices if i.get("status") == "OVERDUE"]
-            
-            overdue_amt = sum(float(i.get("totalAmount", 0)) for i in overdue_invoices)
-            pending_amt = sum(float(i.get("totalAmount", 0)) for i in pending_invoices)
-            paid_amt = sum(float(i.get("totalAmount", 0)) for i in paid_invoices)
-            
+
+            overdue_amt = sum(float(i.get("totalAmount", 0) or 0) for i in overdue_invoices)
+            pending_amt = sum(float(i.get("totalAmount", 0) or 0) for i in pending_invoices)
+            paid_amt = sum(float(i.get("totalAmount", 0) or 0) for i in paid_invoices)
+
             total_clients = len(clients)
             active_clients = len([c for c in clients if c.get("status") == "ACTIVE"])
 
-            # Store context for other agents
+            self.share_context_with("workspace_context", ctx, state)
             self.share_context_with("revenue", revenue, state)
             self.share_context_with("profit", profit, state)
             self.share_context_with("margin", margin, state)
             self.share_context_with("invoices", invoices, state)
             self.share_context_with("clients", clients, state)
+            self.share_context_with("transactions", transactions, state)
             self.share_context_with("overdue_amount", overdue_amt, state)
             self.share_context_with("expenses", expenses, state)
 
@@ -988,70 +981,87 @@ Return JSON:
                 "margin": margin, "overdue_count": len(overdue_invoices),
                 "overdue_amount": overdue_amt, "total_clients": total_clients,
                 "active_clients": active_clients, "paid_amount": paid_amt,
+                "health_score": health["score"],
             })
 
-            # Check if user has any real data - provide onboarding message if empty
-            has_data = revenue > 0 or expenses > 0 or len(invoices) > 0 or total_clients > 0
+            has_data = revenue > 0 or expenses > 0 or len(invoices) > 0 or total_clients > 0 or len(transactions) > 0
             if not has_data:
                 return {
                     "success": True,
                     "operation": "financial_summary",
-                    "response": "I see you haven't added any invoices, clients, or transactions yet. Would you like me to help you get started? I can help you:\n• Create your first invoice\n• Add a client\n• Record a transaction\n\nJust let me know what you'd like to do first!"
+                    "org_name": ctx["org_name"],
+                    "response": (
+                        f"I connected to your {ctx['org_name']} workspace, and it looks like you haven't recorded any "
+                        "invoices, clients, or transactions yet. Once you add clients, raise an invoice, or import a bank "
+                        "statement CSV, I'll compute your Business Health Score, cash flow forecast, and client insights automatically."
+                    ),
                 }
 
-            # Build natural, conversational response
-            response_parts = []
-            
-            # Opening with overall health
-            if revenue > 0 and profit > 0:
-                health_status = "looking healthy" if margin > 10 else "steady" if margin > 0 else "needs attention"
-                response_parts.append(f"Your business is {health_status}!")
-            
-            # Client information
-            if total_clients > 0:
-                client_msg = f"You have {active_clients} active client{'s' if active_clients != 1 else ''}"
-                if active_clients < total_clients:
-                    client_msg += f" (out of {total_clients} total)"
-                response_parts.append(client_msg + ".")
-            
-            # Revenue and financials
-            if revenue > 0:
-                response_parts.append(f"Revenue is at ₹{revenue:,.0f}")
-                if expenses > 0:
-                    response_parts[-1] += f" with expenses of ₹{expenses:,.0f}"
-                if profit != 0:
-                    profit_desc = "profit" if profit > 0 else "loss"
-                    response_parts[-1] += f", giving you a {profit_desc} of ₹{abs(profit):,.0f} ({margin:.1f}% margin)."
-                else:
-                    response_parts[-1] += "."
-            
-            # Invoice summary
-            if len(invoices) > 0:
-                inv_parts = []
-                if len(paid_invoices) > 0:
-                    inv_parts.append(f"{len(paid_invoices)} paid (₹{paid_amt:,.0f})")
-                if len(pending_invoices) > 0:
-                    inv_parts.append(f"{len(pending_invoices)} pending (₹{pending_amt:,.0f})")
-                
-                if inv_parts:
-                    response_parts.append(f"Invoices: {', '.join(inv_parts)}.")
-            
-            # Critical alerts - overdue invoices
-            if len(overdue_invoices) > 0:
-                urgency = "⚠️ URGENT" if overdue_amt > revenue * 0.2 else "⚠️"
-                response_parts.append(
-                    f"{urgency}: You have {len(overdue_invoices)} overdue invoice{'s' if len(overdue_invoices) != 1 else ''} "
-                    f"worth ₹{overdue_amt:,.0f} that need{'s' if len(overdue_invoices) == 1 else ''} immediate attention."
-                )
-            
-            # Add snapshot disclaimer if needed
-            if snapshot_used:
-                response_parts.append("(This data is from your last workspace snapshot)")
+            parts = [
+                f"Here is the live operational summary for **{ctx['org_name']}**"
+                + (f" ({org_profile.get('industry', '').replace('_', ' ').title()}, {org_profile.get('stateOfRegistration')})" if org_profile.get("industry") else "")
+                + ":",
+                f"• Business Health Score: **{health['score']}/100 ({health['grade']})** — Collection Rate: {health['collection_rate']:.1f}%",
+                f"• Financials: Revenue ₹{revenue:,.0f} | Expenses ₹{expenses:,.0f} | Net Profit ₹{profit:,.0f} ({margin:.1f}% margin)",
+                f"• Invoices & Clients: {len(invoices)} total invoices ({len(paid_invoices)} paid ₹{paid_amt:,.0f}, {len(pending_invoices)} pending ₹{pending_amt:,.0f}, {len(overdue_invoices)} overdue ₹{overdue_amt:,.0f}) across {active_clients or total_clients} active client(s).",
+            ]
 
-            resp = " ".join(response_parts)
-            return {"success": True, "operation": "financial_summary", "response": resp, 
-                    "metrics": {"revenue": revenue, "profit": profit, "margin": margin, 
-                               "clients": total_clients, "invoices": len(invoices)}}
+            if health.get("drag_factors"):
+                parts.append("• Key factors pulling the health score down:")
+                for drag in health["drag_factors"]:
+                    parts.append(f"  - {drag}")
+
+            if ctx.get("top_clients"):
+                top_str = ", ".join(f"{c['name']} (₹{c['billed']:,.0f})" for c in ctx["top_clients"][:3])
+                parts.append(f"• Top Clients by Billed Revenue: {top_str}")
+
+            if ctx.get("expense_by_category"):
+                exp_str = ", ".join(f"{cat}: ₹{amt:,.0f}" for cat, amt in list(ctx["expense_by_category"].items())[:4])
+                parts.append(f"• Expense Breakdown ({len(transactions)} transactions): {exp_str}")
+
+            web_results = (ctx.get("web_presence") or {}).get("results") or []
+            if web_results:
+                parts.append("• Online & Market Signals:")
+                for item in web_results[:3]:
+                    parts.append(f"  - {item.get('title', 'Result')} ({item.get('url', '')})")
+
+            focus = "health" if ("health" in req_lower or "score" in req_lower or "why" in req_lower) else "overview"
+            visuals = build_business_visuals(ctx, focus=focus)
+
+            return {
+                "success": True,
+                "operation": "financial_summary",
+                "response": "\n".join(parts),
+                "org_name": ctx["org_name"],
+                "org_profile": {
+                    "legalName": org_profile.get("legalName"),
+                    "industry": org_profile.get("industry"),
+                    "state": org_profile.get("stateOfRegistration"),
+                    "gstin": org_profile.get("gstin"),
+                    "website": org_profile.get("website"),
+                    "products": org_profile.get("keyProducts") or [],
+                },
+                "health_score": health,
+                "top_clients": ctx["top_clients"][:5],
+                "expense_by_category": ctx["expense_by_category"],
+                "compliance_summary": ctx["compliance_status"],
+                "upcoming_deadlines": ctx["deadlines"][:5],
+                "web_signals": [{"title": r.get("title"), "url": r.get("url"), "snippet": r.get("snippet")} for r in web_results[:4]],
+                "visuals": visuals,
+                "metrics": {
+                    "revenue": revenue,
+                    "expenses": expenses,
+                    "profit": profit,
+                    "margin": margin,
+                    "collection_rate": health["collection_rate"],
+                    "health_score": health["score"],
+                    "clients": total_clients,
+                    "invoices": len(invoices),
+                    "overdue_count": len(overdue_invoices),
+                    "overdue_amount": overdue_amt,
+                    "transactions": len(transactions),
+                },
+            }
         except Exception as e:
             logger.error("financial_summary_exception", error=str(e), org_id=state.org_id, exc_info=True)
             return {"success": False, "response": f"I encountered an error fetching your financial data: {str(e)}. Please try again."}
@@ -1179,7 +1189,10 @@ Return JSON: {{"amount": numeric, "gst_rate": 5|12|18|28}}"""
     async def _check_compliance(self, state: ExecutionState) -> Dict[str, Any]:
         try:
             response = await self.backend._request(
-                "GET", "/api/compliance/deadlines", org_id=state.org_id, user_id=state.user_id
+                "GET", "/api/deadlines", params={"businessId": state.business_id}, org_id=state.org_id, user_id=state.user_id
+            )
+            status_resp = await self.backend._request(
+                "GET", "/api/compliance/status", params={"businessId": state.business_id}, org_id=state.org_id, user_id=state.user_id
             )
             deadlines = []
             rag_context = ""
@@ -1237,7 +1250,7 @@ Return JSON: {{"amount": numeric, "gst_rate": 5|12|18|28}}"""
     async def _reconcile_gst(self, state: ExecutionState) -> Dict[str, Any]:
         try:
             gst_status = await self.backend._request(
-                "GET", "/api/compliance/gst-status", org_id=state.org_id, user_id=state.user_id
+                "GET", "/api/compliance/gst/summary", org_id=state.org_id, user_id=state.user_id
             )
             status_data = {}
             if gst_status.success and gst_status.data:
@@ -1304,17 +1317,35 @@ Return JSON: {{"amount": numeric, "gst_rate": 5|12|18|28}}"""
     async def _get_compliance_dashboard(self, state: ExecutionState) -> Dict[str, Any]:
         try:
             deadlines_resp = await self.backend._request(
-                "GET", "/api/compliance/deadlines", org_id=state.org_id, user_id=state.user_id
+                "GET", "/api/deadlines", params={"businessId": state.business_id}, org_id=state.org_id, user_id=state.user_id
             )
             deadlines = deadlines_resp.data.get("upcoming", []) if deadlines_resp.success and isinstance(deadlines_resp.data, dict) else []
 
             gst_resp = await self.backend._request(
-                "GET", "/api/compliance/gst-status", org_id=state.org_id, user_id=state.user_id
+                "GET", "/api/compliance/status", params={"businessId": state.business_id}, org_id=state.org_id, user_id=state.user_id
             )
-            gst_status = gst_resp.data.get("status", "Unknown") if gst_resp.success and isinstance(gst_resp.data, dict) else "Unknown"
+            status_data = gst_resp.data if gst_resp.success and isinstance(gst_resp.data, dict) else {}
+            if isinstance(status_data.get("data"), dict):
+                status_data = status_data["data"]
+            gst_summary = status_data.get("gstSummary") or {}
+            audit_readiness = status_data.get("auditReadiness") or {}
+            issues = status_data.get("issues") or []
+            score = audit_readiness.get("score") or "N/A"
+            net_gst = gst_summary.get("netGstPayable", 0)
 
-            return {"success": True, "operation": "compliance_dashboard",
-                    "response": f"GST: {gst_status}. {len(deadlines)} upcoming deadlines."}
+            return {
+                "success": True,
+                "operation": "compliance_dashboard",
+                "audit_score": score,
+                "net_gst_payable": net_gst,
+                "issue_count": len(issues),
+                "issues": issues[:5],
+                "upcoming_deadlines": deadlines[:5],
+                "response": (
+                    f"Compliance Readiness: {score}% | Net GST Payable: Rs.{float(net_gst or 0):,.0f} | "
+                    f"{len(issues)} open issue(s) | {len(deadlines)} upcoming deadline(s)."
+                ),
+            }
         except Exception as e:
             return {"success": False, "response": f"Error: {str(e)}"}
 

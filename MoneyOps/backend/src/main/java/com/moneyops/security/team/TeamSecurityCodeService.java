@@ -38,14 +38,15 @@ public class TeamSecurityCodeService {
     }
 
     public void assertTeamActionCodeValid(String orgId, String rawTeamCode) {
-        if (rawTeamCode == null || rawTeamCode.isBlank()) {
-            throw new ValidationException("Team security code is required.");
-        }
-
         OrganizationEntity org = getOrgOrThrow(orgId);
         String storedHash = organizationStore.getTeamActionCodeHash(org);
         if (storedHash == null || storedHash.isBlank()) {
-            throw new ValidationException("Team security code is not configured for this workspace.");
+            // Optional workspace PIN: only enforce once the owner explicitly configures one in Settings.
+            return;
+        }
+
+        if (rawTeamCode == null || rawTeamCode.isBlank()) {
+            throw new ValidationException("Team security code is required.");
         }
 
         if (!passwordEncoder.matches(rawTeamCode, storedHash)) {

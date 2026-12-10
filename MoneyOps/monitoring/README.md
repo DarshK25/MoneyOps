@@ -1,6 +1,6 @@
 # MoneyOps Monitoring & Alerting
 
-This directory contains the Prometheus + Grafana monitoring setup for MoneyOps.
+This directory contains the Prometheus + Grafana + Loki observability setup for MoneyOps.
 
 ## Components
 
@@ -14,7 +14,23 @@ This directory contains the Prometheus + Grafana monitoring setup for MoneyOps.
 - **Port**: 3001
 - **Default Credentials**: admin/admin
 - **Provisioning**: `grafana/provisioning/`
+- **Datasources**: Prometheus, Loki
 - **Dashboards**: `grafana-dashboards/`
+
+### Loki + Promtail
+- **Loki Port**: 3100
+- **Promtail Port**: 9080
+- **Config**: `loki/loki-config.yml`, `promtail/promtail-config.yml`
+- **Log Alerts**: `loki/rules/fake/moneyops-logs.yml`
+- **Shipping**: Promtail tails Docker container stdout for every compose service
+- **Labels**: `service`, `container`, `project`, `level`, `org_id`, `trace_id`
+- **Retention**: 30 days for all logs, 90 days for `level=error|critical|fatal`
+
+### Alertmanager
+- **Port**: 9093
+- **Config**: `alertmanager/alertmanager.yml`
+- **Receives**: Prometheus metric alerts and Loki log alerts
+- **Receivers**: default no-op receiver; add Slack/PagerDuty/webhook in `alertmanager.yml`
 
 ### Exporters
 - **Redis Exporter**: Port 9121
@@ -45,6 +61,16 @@ This directory contains the Prometheus + Grafana monitoring setup for MoneyOps.
 
 8. **Outbox** (`08-outbox.json`)
    - Unpublished event count, publishing lag, retry metrics
+
+9. **Logs and Log Alerts** (`09-logs.json`)
+   - Error count, log volume by service, error/critical stream, trace-correlated search
+
+## Log Search
+
+- By service: `{service="ai-gateway"}`
+- By org: `{service="ai-gateway", org_id="<uuid>"}`
+- By trace: `{service="ai-gateway", trace_id="<trace-id>"}`
+- Errors: `{level=~"(?i)error|critical|fatal"}`
 
 ## Alert Rules
 

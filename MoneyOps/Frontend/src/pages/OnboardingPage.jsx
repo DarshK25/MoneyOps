@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Building2, Users, Loader2 } from "lucide-react";
+import { Building2, Users, CheckCircle2, FileCheck2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { Progress } from "@/components/ui/progress";
 import { api } from "@/lib/api";
 import { useAuth, useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
@@ -11,11 +10,17 @@ import { BusinessInfoStep } from "@/components/onboarding/BusinessInfoStep";
 import { RegulatoryInfoStep } from "@/components/onboarding/RegulatoryInfoStep";
 import { BusinessContextStep } from "@/components/onboarding/BusinessContextStep";
 import { InviteCodeStep } from "@/components/onboarding/InviteCodeStep";
-import { TeamSecurityCodeStep } from "@/components/onboarding/TeamSecurityCodeStep";
 
 const STEP_SEQUENCES = {
-    "new-business": ["business-info", "regulatory", "context", "team-security"],
-    "join-business": ["invite", "team-security"],
+    "new-business": ["business-info", "regulatory", "context"],
+    "join-business": ["invite"],
+};
+
+const STEP_META = {
+    "business-info": { label: "Business Profile", icon: Building2 },
+    regulatory: { label: "Tax & Regulatory", icon: FileCheck2 },
+    context: { label: "AI Context", icon: Sparkles },
+    invite: { label: "Team Invite Code", icon: Users },
 };
 
 export default function OnboardingPage() {
@@ -71,8 +76,6 @@ export default function OnboardingPage() {
                 ? "/api/onboarding/create-business"
                 : "/api/onboarding/join-business";
             await api.post(endpoint, payload);
-            // Persist the new org on the user and refresh onboarding state so
-            // ProtectedRoute does not bounce the user straight back here.
             await refreshUser();
             await refetchOnboarding();
             toast.success("Onboarding completed! Redirecting to dashboard.");
@@ -90,13 +93,10 @@ export default function OnboardingPage() {
         }
     };
 
-    // ── Welcome screen ────────────────────────────────────────────────────────
-
     if (currentStep === "welcome") {
         return (
             <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: "#000000" }}>
                 <div className="w-full max-w-4xl">
-                    {/* Logo / Brand */}
                     <div className="text-center mb-10">
                         <div className="inline-flex items-center gap-2 mb-3">
                             <div className="h-8 w-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: "#4CBB17" }}>
@@ -108,7 +108,6 @@ export default function OnboardingPage() {
                         <p className="text-[#A0A0A0] text-lg">Let's get you set up. Choose an option to continue.</p>
                     </div>
 
-                    {/* Mode cards */}
                     <div className="grid gap-6 md:grid-cols-2">
                         {[
                             {
@@ -148,12 +147,10 @@ export default function OnboardingPage() {
         );
     }
 
-    // ── Multi-step form ───────────────────────────────────────────────────────
-
     return (
         <div className="min-h-screen dark flex items-center justify-center p-4" style={{ backgroundColor: "#000000" }}>
             <div className="w-full max-w-3xl rounded-2xl p-8" style={{ backgroundColor: "#111111", border: "1px solid #2A2A2A" }}>
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-4">
                     <h2 className="text-xl font-bold text-white">
                         {mode === "new-business" ? "Business Onboarding" : "Join Business"}
                     </h2>
@@ -166,16 +163,48 @@ export default function OnboardingPage() {
                     </button>
                 </div>
 
-                {/* Progress bar */}
-                <div className="mb-2">
-                    <div className="h-1.5 w-full rounded-full bg-[#2A2A2A]">
+                {/* Interactive Step Tabs */}
+                <div className="mb-6">
+                    <div className={`grid gap-2 mb-3 ${steps.length > 1 ? "sm:grid-cols-3" : "grid-cols-1"}`}>
+                        {steps.map((stepId, idx) => {
+                            const meta = STEP_META[stepId] || { label: stepId, icon: Building2 };
+                            const Icon = meta.icon;
+                            const isCompleted = idx < currentStepIndex;
+                            const isActive = idx === currentStepIndex;
+                            return (
+                                <button
+                                    key={stepId}
+                                    type="button"
+                                    disabled={idx > currentStepIndex || loading}
+                                    onClick={() => idx < currentStepIndex && setCurrentStep(stepId)}
+                                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs transition-all ${
+                                        isActive
+                                            ? "border-[#4CBB17] bg-[#4CBB1715] text-white"
+                                            : isCompleted
+                                                ? "border-[#4CBB1740] bg-[#161B15] text-[#4CBB17] hover:bg-[#1C231B]"
+                                                : "border-[#242424] bg-[#151515] text-[#777] cursor-not-allowed"
+                                    }`}
+                                >
+                                    {isCompleted ? (
+                                        <CheckCircle2 className="h-4 w-4 text-[#4CBB17] shrink-0" />
+                                    ) : (
+                                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-[#4CBB17]" : "text-[#666]"}`} />
+                                    )}
+                                    <div>
+                                        <p className="text-[10px] uppercase tracking-wider opacity-70">Step {idx + 1}</p>
+                                        <p className="font-semibold">{meta.label}</p>
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <div className="h-1 w-full rounded-full bg-[#242424]">
                         <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{ width: `${progress}%`, backgroundColor: "#4CBB17" }}
                         />
                     </div>
                 </div>
-                <p className="text-xs text-[#A0A0A0] mb-8">Step {currentStepIndex + 1} of {steps.length}</p>
 
                 {currentStep === "business-info" && (
                     <BusinessInfoStep initialData={formData} onNext={handleNext} loading={loading} />
@@ -188,15 +217,6 @@ export default function OnboardingPage() {
                 )}
                 {currentStep === "invite" && (
                     <InviteCodeStep onNext={handleNext} loading={loading} />
-                )}
-                {currentStep === "team-security" && (
-                    <TeamSecurityCodeStep 
-                        mode={mode}
-                        onNext={handleNext} 
-                        onBack={handleBack} 
-                        loading={loading}
-                        businessName={formData.legalName || formData.businessName}
-                    />
                 )}
             </div>
         </div>

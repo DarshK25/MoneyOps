@@ -1,0 +1,31 @@
+groups:
+  - name: moneyops_log_alerts
+    interval: 1m
+    rules:
+      - alert: LogErrorRateSpike
+        expr: |
+          sum by (service) (
+            count_over_time({service=~".+"} |~ "(?i)\"(level|levelname)\":\"(error|critical|fatal)\"" [5m])
+          ) > 20
+        for: 5m
+        labels:
+          severity: p1
+          category: logs
+        annotations:
+          summary: "Error log spike on {{ $labels.service }}"
+          description: "{{ $value }} error/critical log lines were emitted by {{ $labels.service }} in the last 5 minutes."
+          runbook: "docs/runbooks/log-error-spike.md"
+
+      - alert: CriticalErrorLog
+        expr: |
+          sum by (service) (
+            count_over_time({service=~".+"} |~ "(?i)(database connection|connection refused|llm api error|outofmemory|panic|fatal)" [5m])
+          ) > 0
+        for: 1m
+        labels:
+          severity: p0
+          category: logs
+        annotations:
+          summary: "Critical error log on {{ $labels.service }}"
+          description: "{{ $labels.service }} emitted {{ $value }} critical error log line(s) in the last 5 minutes."
+          runbook: "docs/runbooks/critical-error-log.md"

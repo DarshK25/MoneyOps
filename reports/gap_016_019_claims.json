@@ -1,0 +1,94 @@
+{
+  "generated_at": "2026-12-06T11:40:53Z",
+  "host": "LAPTOP-51TD6U8P",
+  "python": "3.10.10",
+  "gap_016_grpc_vs_rest": {
+    "claim_checked": "gRPC is 11x faster than REST for GetInvoice",
+    "scope": "Loopback 127.0.0.1, same invoice payload, no DB/backend logic. REST=FastAPI/uvicorn+JSON, gRPC=grpc.aio+protobuf.",
+    "requests_per_protocol": 1000,
+    "concurrency": 50,
+    "sequential": {
+      "rest": {
+        "requests": 1000,
+        "wall_seconds": 3.339,
+        "throughput_rps": 299.5,
+        "mean_ms": 3.337,
+        "p50_ms": 3.174,
+        "p95_ms": 4.529,
+        "p99_ms": 5.487,
+        "min_ms": 2.536,
+        "max_ms": 36.486
+      },
+      "grpc": {
+        "requests": 1000,
+        "wall_seconds": 2.762,
+        "throughput_rps": 362.1,
+        "mean_ms": 2.759,
+        "p50_ms": 2.711,
+        "p95_ms": 4.039,
+        "p99_ms": 4.529,
+        "min_ms": 1.465,
+        "max_ms": 5.423
+      },
+      "latency_speedup_rest_over_grpc": 1.17,
+      "throughput_speedup_grpc_over_rest": 1.21
+    },
+    "concurrent": {
+      "rest": {
+        "requests": 1000,
+        "wall_seconds": 6.672,
+        "throughput_rps": 149.9,
+        "mean_ms": 323.241,
+        "p50_ms": 319.97,
+        "p95_ms": 405.89,
+        "p99_ms": 426.882,
+        "min_ms": 130.258,
+        "max_ms": 430.54
+      },
+      "grpc": {
+        "requests": 1000,
+        "wall_seconds": 1.859,
+        "throughput_rps": 537.8,
+        "mean_ms": 90.192,
+        "p50_ms": 84.745,
+        "p95_ms": 122.0,
+        "p99_ms": 144.403,
+        "min_ms": 13.775,
+        "max_ms": 146.93
+      },
+      "latency_speedup_rest_over_grpc": 3.78,
+      "throughput_speedup_grpc_over_rest": 3.59
+    },
+    "verdict": "correct the 11x claim to the measured ratio (protocol-only)"
+  },
+  "gap_017_routing": {
+    "claim_checked": "123,495 routed intents/second",
+    "route_definition": "dict lookup Intent->executor + _build_message; no LLM/network/tool",
+    "iterations": 100000,
+    "intents_per_iteration": 16,
+    "routes": 1600000,
+    "wall_seconds": 16.313,
+    "routes_per_second": 98083.0,
+    "verdict": "the claim is a pure routing-table upper bound, not chat throughput"
+  },
+  "gap_018_workflow": {
+    "claim_checked": "94,473 agent workflows/second",
+    "workflow_definition": "coordinate_agents() fan-out to 4 stub executors + stub LLM synthesis; orchestration overhead only, no external calls",
+    "workflows": 20000,
+    "wall_seconds": 4.586,
+    "workflows_per_second": 4361.0,
+    "verdict": "the claim is not end-to-end; replace it with orchestration overhead"
+  },
+  "gap_019_warm_latency": {
+    "claim_checked": "3.62 ms warm latency",
+    "source": "C:\\MoneyOps\\MoneyOps\\ai-gateway\\benchmarks\\tier_results.json",
+    "source_measured_at": "2026-12-06T11:29:57Z",
+    "exact_tier_samples": 50,
+    "exact_tier_hits": 50,
+    "exact_tier_p50_ms": 2.99,
+    "exact_tier_p95_ms": 5.78,
+    "claim_ms": 3.62,
+    "claim_position": "between p50 and p95",
+    "verdict": "3.62 ms is a real point between measured p50 and p95, not best-case-only"
+  }
+}

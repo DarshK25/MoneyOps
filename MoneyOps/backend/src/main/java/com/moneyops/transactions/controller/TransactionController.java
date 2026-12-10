@@ -37,6 +37,17 @@ public class TransactionController {
     }
 
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
+    @PostMapping("/bulk-import")
+    public ResponseEntity<Map<String, Object>> bulkImportTransactions(@RequestBody List<TransactionDto> transactions) {
+        String orgId = OrgContext.getOrgId();
+        String userId = OrgContext.getUserId();
+        if (orgId == null) return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
+
+        Map<String, Object> result = transactionService.bulkImportTransactions(transactions, orgId, userId);
+        return ResponseEntity.ok(result);
+    }
+
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER','STAFF','SERVICE')")
     @PutMapping("/{id}")
     public ResponseEntity<TransactionDto> updateTransaction(@PathVariable String id,
                                                             @RequestBody TransactionDto dto) {

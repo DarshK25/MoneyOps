@@ -20,6 +20,8 @@ import {
 import { toast } from "sonner";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { AiLoader } from "@/components/ui/ai-loader";
+import { VisualResponseRenderer } from "@/components/chat/VisualResponseRenderer";
+import { ChatWorkspaceSkeleton } from "@/components/ui/PageSkeletons";
 import {
   Dialog,
   DialogContent,
@@ -50,10 +52,23 @@ function buildSessionTitle(messages) {
 
 function extractActions(payload) {
   const actions = [];
-  if (payload?.ui_event?.type) {
+  if (Array.isArray(payload?.trace_summary) && payload.trace_summary.length > 0) {
+    payload.trace_summary.forEach((step) => {
+      actions.push({
+        type: step.operation || step.role || "agent_step",
+        title: `${humanizeKey(step.agent || step.role || "Agent")} · ${humanizeKey(step.operation || "completed")}`,
+        message: step.summary || "",
+        durationMs: step.duration_ms || 0,
+        status: step.status || "completed",
+        timestamp: new Date().toISOString(),
+      });
+    });
+    return actions;
+  }
+  if (payload?.ui_event?.type && payload.ui_event.type !== "execution_result") {
     actions.push({
       type: payload.ui_event.type,
-      title: payload.ui_event.title || payload.ui_event.type.replace(/_/g, " "),
+      title: payload.ui_event.title || humanizeKey(payload.ui_event.type),
       message: payload.ui_event.message || "",
       path: payload.ui_event.path || "",
       timestamp: new Date().toISOString(),
@@ -62,12 +77,33 @@ function extractActions(payload) {
   if (payload?.tool_called) {
     actions.push({
       type: payload.tool_called,
-      title: "Action completed",
+      title: humanizeKey(payload.tool_called),
       message: payload.intent || "",
       timestamp: new Date().toISOString(),
     });
   }
   return actions;
+}
+
+function renderFormattedText(text) {
+  const lines = String(text || "").split("\n");
+  return lines.map((line, lineIdx) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <span key={lineIdx} className="block min-h-[1.25rem]">
+        {parts.map((part, pIdx) => {
+          if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+            return (
+              <strong key={pIdx} className="font-semibold text-white">
+                {part.slice(2, -2)}
+              </strong>
+            );
+          }
+          return <span key={pIdx}>{part}</span>;
+        })}
+      </span>
+    );
+  });
 }
 
 const TRACE_EVENT_LIMIT = 14;
@@ -297,22 +333,31 @@ export default function OrchestratorChatPage() {
       api.get("/api/finance-intelligence/metrics", { businessId: "1" }),
       api.get("/api/invoices/summary"),
       api.get("/api/clients", { page: 0, size: 25 }),
-    ]).then(([metricsResult, invoicesResult, clientsResult]) => {
+      api.get("/api/org/my"),
+      api.get("/api/transactions", { page: 0, size: 25 }),
+    ]).then(([metricsResult, invoicesResult, clientsResult, orgResult, txnsResult]) => {
       if (cancelled) return;
 
       const finance = unwrap(metricsResult);
       const invoiceSummary = unwrap(invoicesResult);
       const clientsPayload = unwrap(clientsResult);
+      const orgPayload = unwrap(orgResult);
+      const txnsPayload = unwrap(txnsResult);
       const clients = Array.isArray(clientsPayload)
         ? clientsPayload
         : clientsPayload?.content || clientsPayload?.items || [];
+      const transactions = Array.isArray(txnsPayload)
+        ? txnsPayload
+        : txnsPayload?.content || txnsPayload?.items || [];
 
-      if (!finance && !invoiceSummary && !clients.length) return;
+      if (!finance && !invoiceSummary && !clients.length && !orgPayload) return;
 
       setBusinessSnapshot({
         fetched_at: new Date().toISOString(),
+        org: orgPayload?.data || orgPayload || null,
         finance: finance || null,
         invoice_summary: invoiceSummary || null,
+        transactions_count: transactions.length,
         clients: clients.slice(0, 25).map((client) => ({
           id: client.id,
           name: client.name || client.clientName || client.companyName,
@@ -532,6 +577,8 @@ export default function OrchestratorChatPage() {
         role: "agent",
         text: normalized.text,
         structured: normalized.structured,
+        visuals: Array.isArray(payload.visuals) ? payload.visuals : [],
+        trace_summary: Array.isArray(payload.trace_summary) ? payload.trace_summary : [],
         timestamp: new Date().toISOString(),
         actions,
         reasoning_depth: Number(payload.reasoning_depth || (actions.length > 0 ? 1 : 0)),
@@ -609,13 +656,7 @@ export default function OrchestratorChatPage() {
   }
 
   if (!hydrated || onboardingLoading) {
-    return (
-      <div className="min-h-screen bg-[#0B0B0B]">
-        <div className="flex min-h-screen items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
-        </div>
-      </div>
-    );
+    return <ChatWorkspaceSkeleton />;
   }
 
   return (
@@ -742,8 +783,11 @@ export default function OrchestratorChatPage() {
                                   : "border-l border-[#4CBB1735] pl-4"
                             }`}
                           >
-                            <p className="whitespace-pre-wrap text-sm leading-7">{message.text}</p>
-                            {message.role === "agent" && <StructuredDetails data={message.structured} />}
+                            <div className="space-y-1 text-sm leading-7">
+                              {message.role === "agent" ? renderFormattedText(message.text) : <p className="whitespace-pre-wrap">{message.text}</p>}
+                            </div>
+                            {message.role === "agent" && <VisualResponseRenderer visuals={message.visuals} />}
+                            {message.role === "agent" && !message.visuals?.length && <StructuredDetails data={message.structured} />}
                             {isError && message.retryText && (
                               <button
                                 type="button"
@@ -848,12 +892,23 @@ export default function OrchestratorChatPage() {
                       .reverse()
                       .map((action, index) => (
                         <div key={`${action.type}-${action.timestamp}-${index}`} className="relative pl-5">
-                          <span className="absolute left-0 top-1.5 h-2.5 w-2.5 rounded-full bg-[#4CBB17]" />
+                          <span
+                            className={`absolute left-0 top-2 h-2.5 w-2.5 rounded-full ${
+                              action.status === "attention" ? "bg-[#F59E0B]" : "bg-[#4CBB17]"
+                            }`}
+                          />
                           <div className="rounded-2xl border border-[#1D1D1D] bg-[#131313] px-4 py-3">
-                            <p className="text-sm font-medium text-white">{action.title}</p>
-                            {action.message ? <p className="mt-2 text-xs leading-5 text-[#9A9A9A]">{action.message}</p> : null}
-                            {action.path ? <p className="mt-2 text-[11px] text-[#60A5FA]">{action.path}</p> : null}
-                            <p className="mt-2 text-[11px] text-[#6F6F6F]">{formatDateTime(action.timestamp)}</p>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-semibold text-white">{action.title}</p>
+                              {action.durationMs > 0 && (
+                                <span className="rounded bg-[#1F1F1F] px-1.5 py-0.5 text-[10px] text-[#8A8A8A]">
+                                  {action.durationMs}ms
+                                </span>
+                              )}
+                            </div>
+                            {action.message ? <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-[#9A9A9A]">{action.message}</p> : null}
+                            {action.path ? <p className="mt-1.5 text-[11px] text-[#60A5FA]">{action.path}</p> : null}
+                            <p className="mt-1.5 text-[10px] text-[#6F6F6F]">{formatDateTime(action.timestamp)}</p>
                           </div>
                         </div>
                       ))
