@@ -296,10 +296,19 @@ class MasterOrchestrator:
 
             logger.info("execution_plan_created", plan=[r.value for r in execution_plan])
 
+            # Ensure org_id and user_id are properly set for all backend calls
+            org_id = context.get("org_id", "")
+            user_id = context.get("user_id")
+            
+            if not org_id:
+                logger.warning("missing_org_id_in_context", user_message=user_message[:50])
+            if not user_id:
+                logger.warning("missing_user_id_in_context", user_message=user_message[:50])
+            
             state = ExecutionState(
                 user_request=user_message,
-                org_id=context.get("org_id", ""),
-                user_id=context.get("user_id"),
+                org_id=org_id,
+                user_id=user_id,
                 business_id=context.get("business_id", "1"),
                 thread_id=context.get("session_id", "default"),
                 session_id=context.get("session_id", "default"),

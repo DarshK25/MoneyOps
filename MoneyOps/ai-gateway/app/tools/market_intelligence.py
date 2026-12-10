@@ -38,9 +38,9 @@ if not newsapi:
     logger.warning({"event": "newsapi_not_available", "reason": "NEWS_API_KEY not set"})
 
 
-async def fetch_market_news(query: str, max_results: int = 5) -> Dict[str, Any]:
+async def fetch_market_news(query: str, max_results: int = 10) -> Dict[str, Any]:
     """Fetch real-time market news via Tavily + NewsAPI"""
-    result = {"answer": "", "sources": [], "news": [], "raw_results": []}
+    result = {"answer": "", "sources": [], "news": [], "news_items": [], "raw_results": []}
 
     try:
         loop = asyncio.get_event_loop()
@@ -69,12 +69,25 @@ async def fetch_market_news(query: str, max_results: int = 5) -> Dict[str, Any]:
                     q=query,
                     language="en",
                     sort_by="publishedAt",
-                    page_size=5
+                    page_size=10
                 )
             )
+            articles = news_result.get("articles") or []
             result["news"] = [
                 f"{a['title']} ({a['source']['name']})"
-                for a in (news_result.get("articles") or [])[:5]
+                for a in articles[:10]
+            ]
+            # Add structured news items for the dashboard
+            result["news_items"] = [
+                {
+                    "title": a.get("title", ""),
+                    "description": a.get("description", ""),
+                    "url": a.get("url", ""),
+                    "source": a.get("source", {}).get("name", ""),
+                    "published_at": a.get("publishedAt", ""),
+                    "content": a.get("content", "")
+                }
+                for a in articles[:10]
             ]
 
         return result
@@ -89,7 +102,7 @@ async def fetch_competitor_intelligence(
     region: str = "India"
 ) -> Dict[str, Any]:
     """Identify and analyze competitors"""
-    empty = {"competitors_answer": "", "recent_moves": "", "sources": []}
+    empty = {"competitors_answer": "", "recent_moves": "", "moves_results": [], "sources": []}
     if not tavily:
         return empty
 
@@ -102,7 +115,7 @@ async def fetch_competitor_intelligence(
             lambda: tavily.search(
                 query=f"top {industry} {business_type} companies competitors {region} 2026",
                 search_depth="advanced",
-                max_results=7,
+                max_results=10,
                 include_answer=True,
             )
         )
@@ -113,7 +126,7 @@ async def fetch_competitor_intelligence(
             lambda: tavily.search(
                 query=f"{industry} {business_type} competitor pricing strategy funding news {region} 2026",
                 search_depth="basic",
-                max_results=5,
+                max_results=10,
                 include_answer=True,
             )
         )
@@ -121,6 +134,7 @@ async def fetch_competitor_intelligence(
         return {
             "competitors_answer": competitor_result.get("answer", ""),
             "recent_moves": moves_result.get("answer", ""),
+            "moves_results": moves_result.get("results", []),
             "sources": [r.get("url", "") for r in competitor_result.get("results", [])],
         }
     except Exception as e:
@@ -176,7 +190,7 @@ async def fetch_growth_opportunities(
     region: str = "India"
 ) -> Dict[str, Any]:
     """Find specific growth opportunities for this business"""
-    empty = {"opportunities": "", "trends": "", "sources": []}
+    empty = {"opportunities": "", "trends": "", "results": [], "sources": []}
     if not tavily:
         return empty
 
@@ -188,7 +202,7 @@ async def fetch_growth_opportunities(
             lambda: tavily.search(
                 query=f"{industry} growth opportunities emerging markets {region} SME 2026",
                 search_depth="advanced",
-                max_results=5,
+                max_results=10,
                 include_answer=True,
             )
         )
@@ -198,7 +212,7 @@ async def fetch_growth_opportunities(
             lambda: tavily.search(
                 query=f"{industry} market trends demand forecast {region} 2026",
                 search_depth="basic",
-                max_results=4,
+                max_results=8,
                 include_answer=True,
             )
         )
@@ -206,6 +220,7 @@ async def fetch_growth_opportunities(
         return {
             "opportunities": opp_result.get("answer", ""),
             "trends": trend_result.get("answer", ""),
+            "results": opp_result.get("results", []),
             "sources": [r.get("url", "") for r in opp_result.get("results", [])],
         }
     except Exception as e:

@@ -1,4 +1,5 @@
 import { Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
 import { Toaster } from "sonner";
 import LandingPage from "@/pages/LandingPage";
 import SignInPage from "@/pages/SignInPage";
@@ -27,8 +28,15 @@ import BulkUploadPage from "@/pages/BulkUploadPage";
 import DashboardLayout from "@/components/DashboardLayout";
 import InviteAcceptPage from "@/pages/InviteAcceptPage";
 import OAuth2RedirectPage from "@/pages/OAuth2RedirectPage";
+import keepAliveService from "@/services/keepAliveService";
 
 export default function App() {
+    // Start keep-alive service to prevent Render services from spinning down
+    useEffect(() => {
+        keepAliveService.start();
+        return () => keepAliveService.stop();
+    }, []);
+
     return (
         <>
             <Toaster position="top-right" richColors />

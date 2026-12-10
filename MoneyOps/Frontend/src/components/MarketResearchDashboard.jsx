@@ -211,7 +211,7 @@ function collectCitations(marketData, profile) {
 
     return deduped
         .sort((a, b) => sourceWeight(b.source) - sourceWeight(a.source))
-        .slice(0, 8);
+        .slice(0, 15);
 }
 
 function deriveSignals(citations) {
@@ -398,7 +398,7 @@ export function MarketResearchDashboard({ businessId, data, onRefresh }) {
     const signals = useMemo(() => deriveSignals(citations), [citations]);
     const insights = useMemo(() => deriveInsights(snapshot, profile, citations), [snapshot, profile, citations]);
     const buyerTargets = useMemo(() => deriveBuyerTargets(profile), [profile]);
-    const visibleCitations = showAllSources ? citations : citations.slice(0, 4);
+    const visibleCitations = showAllSources ? citations : citations.slice(0, 8);
 
     return (
         <div className="flex flex-col gap-6">

@@ -326,8 +326,34 @@ export default function InvoicesPage() {
 
             {/* ── Invoice List ─────────────────────────────────────────────────── */}
             {loading ? (
-                <div className="flex items-center justify-center h-64">
-                    <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
+                <div className="flex flex-col gap-3">
+                    {[...Array(5)].map((_, i) => (
+                        <div key={i} className="mo-card !py-4 animate-pulse">
+                            <div className="flex items-start justify-between flex-wrap gap-4">
+                                {/* Left */}
+                                <div className="space-y-2 flex-1">
+                                    <div className="flex items-center gap-2">
+                                        <div className="h-5 w-32 bg-[#2A2A2A] rounded"></div>
+                                        <div className="h-5 w-16 bg-[#2A2A2A] rounded"></div>
+                                    </div>
+                                    <div className="h-4 w-48 bg-[#2A2A2A] rounded"></div>
+                                </div>
+
+                                {/* Right */}
+                                <div className="flex items-center gap-4">
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                                        {[...Array(4)].map((_, j) => (
+                                            <div key={j} className="space-y-1">
+                                                <div className="h-3 w-16 bg-[#2A2A2A] rounded"></div>
+                                                <div className="h-4 w-20 bg-[#2A2A2A] rounded"></div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="h-8 w-8 bg-[#2A2A2A] rounded"></div>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             ) : invoices.length === 0 ? (
                 <div className="mo-card flex flex-col items-center justify-center py-16 border-dashed">

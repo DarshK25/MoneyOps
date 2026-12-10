@@ -58,26 +58,38 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
     const waitForVoiceService = useCallback(async () => {
         const configuredBase = (import.meta.env.VITE_VOICE_SERVICE_URL || "").replace(/\/$/, "");
         const healthUrl = configuredBase
-            ? `${configuredBase}/health/ready`
-            : "/voice-health/ready";
-        const deadline = Date.now() + 60000;
+            ? `${configuredBase}/health`
+            : "https://moneyops-voice-service.onrender.com/health";
+        const deadline = Date.now() + 60000; // 60 seconds timeout
+        let elapsedSeconds = 0;
 
         while (Date.now() < deadline) {
             const controller = new AbortController();
-            const requestTimeout = setTimeout(() => controller.abort(), 12000);
+            const requestTimeout = setTimeout(() => controller.abort(), 5000);
             try {
                 const response = await fetch(healthUrl, {
                     signal: controller.signal,
                     cache: "no-store",
+                    mode: "cors",
                 });
-                if (response.ok) return true;
-                if (response.status === 404) return true;
-            } catch {
+                clearTimeout(requestTimeout);
+                if (response.ok) {
+                    // Service is ready
+                    return true;
+                }
+            } catch (error) {
                 // The free Render instance is likely still waking up.
-            } finally {
                 clearTimeout(requestTimeout);
             }
-            await new Promise((resolve) => setTimeout(resolve, 5000));
+            
+            // Update toast with elapsed time
+            elapsedSeconds += 2;
+            toast.loading(`Waking service... ${elapsedSeconds}s`, {
+                id: "voice-service-wake",
+                duration: 65000,
+            });
+            
+            await new Promise((resolve) => setTimeout(resolve, 2000)); // Poll every 2 seconds
         }
         return false;
     }, []);
@@ -100,7 +112,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
         try {
             const isReady = await waitForVoiceService();
             if (!isReady) {
-                toast.error("Voice service is still waking up. Wait a moment, then try the call again.", {
+                toast.error("Voice service took too long to start. Please try again in a moment.", {
                     id: wakeToastId,
                     duration: 8000,
                 });
@@ -108,7 +120,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
                 setIsConnect(false);
                 return;
             }
-            toast.success("Voice service ready", { id: wakeToastId, duration: 2000 });
+            toast.success("Connected!", { id: wakeToastId, duration: 2000 });
 
             const userId = internalUserId;
             const sessionToken = await authClient.getToken();

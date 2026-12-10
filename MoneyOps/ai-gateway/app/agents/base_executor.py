@@ -655,40 +655,115 @@ Return JSON:
             return {"success": False, "response": f"Error: {str(e)}"}
 
     async def _check_balance(self, state: ExecutionState) -> Dict[str, Any]:
+        """Enhanced balance check with comprehensive financial overview"""
         try:
             # Defensive check for backend availability
             if self.backend is None:
                 logger.error("backend_unavailable_in_check_balance", agent=self.name)
                 return {"success": False, "response": "Backend service is temporarily unavailable. Please try again."}
             
-            metrics_resp = await self.backend.get_finance_metrics(
-                state.business_id, state.org_id, state.user_id
+            # Fetch comprehensive data
+            results = await asyncio.gather(
+                self.backend.get_finance_metrics(state.business_id, state.org_id, state.user_id),
+                self.backend.get_invoices(state.org_id, limit=100, user_id=state.user_id),
+                self.backend.get_clients(state.org_id, limit=100, user_id=state.user_id),
+                return_exceptions=True
             )
+            
+            metrics_resp = results[0]
+            m = metrics_resp.data if not isinstance(metrics_resp, Exception) and getattr(metrics_resp, "success", False) else None
+            
+            invoices_resp = results[1]
+            invoices = []
+            if not isinstance(invoices_resp, Exception) and getattr(invoices_resp, "success", False):
+                invoices = invoices_resp.data if isinstance(invoices_resp.data, list) else self._items(invoices_resp.data)
+            
+            clients_data = results[2]
+            clients = clients_data if not isinstance(clients_data, Exception) and isinstance(clients_data, list) else []
+            
             snapshot_used = False
-            m = metrics_resp.data if metrics_resp.success and metrics_resp.data else None
             if not m:
                 m = self._snapshot_finance(state)
                 snapshot_used = bool(m)
             if not m:
-                return {"success": False, "response": "Couldn't fetch financial data."}
+                return {"success": False, "response": "I couldn't fetch your financial data right now. Please try again."}
 
-            response = (
-                f"Revenue: Rs.{m.get('revenue', 0):,.0f} | Expenses: Rs.{m.get('expenses', 0):,.0f} "
-                f"| Profit: Rs.{m.get('netProfit', 0):,.0f}"
-            )
+            revenue = float(m.get('revenue', 0))
+            expenses = float(m.get('expenses', 0))
+            profit = float(m.get('netProfit', 0))
+            margin = (profit / max(revenue, 1)) * 100 if revenue > 0 else 0
+            
+            # Calculate cash flow and outstanding receivables
+            pending_invoices = [i for i in invoices if i.get("status") in ("SENT", "DRAFT")]
+            overdue_invoices = [i for i in invoices if i.get("status") == "OVERDUE"]
+            paid_invoices = [i for i in invoices if i.get("status") == "PAID"]
+            
+            outstanding_receivables = sum(float(i.get("totalAmount", 0)) for i in pending_invoices)
+            overdue_amt = sum(float(i.get("totalAmount", 0)) for i in overdue_invoices)
+            collected_amt = sum(float(i.get("totalAmount", 0)) for i in paid_invoices)
+            
+            # Build comprehensive response
+            response_parts = []
+            
+            # Cash position
+            cash_position = profit  # Simplified - could be more sophisticated
+            if cash_position > 0:
+                response_parts.append(f"💰 Cash Position: ₹{cash_position:,.0f}")
+            else:
+                response_parts.append(f"⚠️ Cash Position: -₹{abs(cash_position):,.0f} (deficit)")
+            
+            # Core financials
+            response_parts.append(f"Revenue: ₹{revenue:,.0f}")
+            response_parts.append(f"Expenses: ₹{expenses:,.0f}")
+            response_parts.append(f"Net Profit: ₹{profit:,.0f} ({margin:.1f}% margin)")
+            
+            # Receivables
+            if outstanding_receivables > 0:
+                response_parts.append(f"\n💸 Outstanding Receivables: ₹{outstanding_receivables:,.0f} from {len(pending_invoices)} pending invoice{'s' if len(pending_invoices) != 1 else ''}")
+            
+            if overdue_amt > 0:
+                response_parts.append(f"⚠️ Overdue: ₹{overdue_amt:,.0f} from {len(overdue_invoices)} invoice{'s' if len(overdue_invoices) != 1 else ''} - immediate action needed!")
+            
+            if collected_amt > 0:
+                collection_rate = (collected_amt / (collected_amt + outstanding_receivables + overdue_amt)) * 100 if (collected_amt + outstanding_receivables + overdue_amt) > 0 else 0
+                response_parts.append(f"✅ Collected: ₹{collected_amt:,.0f} ({collection_rate:.1f}% collection rate)")
+            
+            # Client info
+            if len(clients) > 0:
+                active_clients = len([c for c in clients if c.get("status") == "ACTIVE"])
+                response_parts.append(f"\n👥 Clients: {active_clients} active")
+            
             if snapshot_used:
-                response += " (from the last workspace snapshot)"
-            return {"success": True, "operation": "balance_check", "response": response}
+                response_parts.append("\n(Using last workspace snapshot)")
+            
+            response = " | ".join(response_parts[:3]) + "\n" + "\n".join(response_parts[3:])
+            
+            return {
+                "success": True,
+                "operation": "balance_check",
+                "response": response,
+                "data": {
+                    "cash_position": cash_position,
+                    "revenue": revenue,
+                    "expenses": expenses,
+                    "profit": profit,
+                    "margin": margin,
+                    "outstanding_receivables": outstanding_receivables,
+                    "overdue_amount": overdue_amt,
+                }
+            }
         except Exception as e:
             logger.error("check_balance_exception", error=str(e), backend_type=type(self.backend).__name__ if self.backend is not None else "None", exc_info=True)
-            return {"success": False, "response": f"Error: {str(e)}"}
+            return {"success": False, "response": f"I encountered an error checking your balance: {str(e)}. Please try again."}
 
     async def _query_invoices(self, state: ExecutionState) -> Dict[str, Any]:
+        """Enhanced invoice query with detailed breakdown and insights"""
         try:
-            invoices_resp = await self.backend._request(
-                "GET", "/api/invoices", org_id=state.org_id, user_id=state.user_id
-            )
-            invoices = self._items(invoices_resp.data) if invoices_resp.success and invoices_resp.data else []
+            invoices_resp = await self.backend.get_invoices(state.org_id, limit=100, user_id=state.user_id)
+            invoices = []
+            if invoices_resp.success and invoices_resp.data:
+                invoices = invoices_resp.data if isinstance(invoices_resp.data, list) else self._items(invoices_resp.data)
+            
             if not invoices:
                 summary = self._snapshot_invoice_summary(state)
                 if summary:
@@ -696,7 +771,8 @@ Return JSON:
                     pending_count = int(summary.get("pending") or 0)
                     overdue_count = int(summary.get("overdue") or 0)
                     if total == 0:
-                        return {"success": True, "operation": "invoice_query", "response": "No invoices yet."}
+                        return {"success": True, "operation": "invoice_query", 
+                               "response": "You don't have any invoices yet. Would you like me to help you create your first one?"}
                     return {
                         "success": True,
                         "operation": "invoice_query",
@@ -705,32 +781,83 @@ Return JSON:
                             f"OVERDUE: {overdue_count}. (from the last workspace snapshot)"
                         ),
                     }
-                return {"success": True, "response": "No invoices yet."}
+                return {"success": True, "response": "You don't have any invoices yet. Want me to help you create one?"}
 
-            pending = [i for i in invoices if i.get("status") in ("DRAFT", "SENT")]
+            # Categorize all invoices
+            draft = [i for i in invoices if i.get("status") == "DRAFT"]
+            sent = [i for i in invoices if i.get("status") == "SENT"]
+            paid = [i for i in invoices if i.get("status") == "PAID"]
             overdue = [i for i in invoices if i.get("status") == "OVERDUE"]
+            cancelled = [i for i in invoices if i.get("status") == "CANCELLED"]
 
-            pending_amt = sum(float(i.get("totalAmount", 0)) for i in pending)
+            # Calculate amounts
+            draft_amt = sum(float(i.get("totalAmount", 0)) for i in draft)
+            sent_amt = sum(float(i.get("totalAmount", 0)) for i in sent)
+            paid_amt = sum(float(i.get("totalAmount", 0)) for i in paid)
             overdue_amt = sum(float(i.get("totalAmount", 0)) for i in overdue)
+            
+            total_value = draft_amt + sent_amt + paid_amt + overdue_amt
 
+            # Share context
             self.share_context_with("invoices", invoices, state)
-            self.share_context_with("pending_count", len(pending), state)
+            self.share_context_with("pending_count", len(sent) + len(draft), state)
             self.share_context_with("overdue_count", len(overdue), state)
             self.share_context_with("overdue_amount", overdue_amt, state)
+            self.share_context_with("paid_amount", paid_amt, state)
 
             agent_memory.store_business(state.org_id, "last_invoice_query", {
-                "total": len(invoices), "pending": len(pending), "overdue": len(overdue),
-                "overdue_amount": overdue_amt, "timestamp": time.time(),
+                "total": len(invoices), "draft": len(draft), "sent": len(sent),
+                "paid": len(paid), "overdue": len(overdue), "overdue_amount": overdue_amt,
+                "paid_amount": paid_amt, "total_value": total_value,
+                "timestamp": time.time(),
             })
 
-            resp = f"Total: {len(invoices)} invoices. "
-            if pending:
-                resp += f"Pending: {len(pending)} (Rs.{pending_amt:,.0f}). "
-            if overdue:
-                resp += f"OVERDUE: {len(overdue)} (Rs.{overdue_amt:,.0f}). "
-            return {"success": True, "operation": "invoice_query", "response": resp}
+            # Build comprehensive response
+            response_parts = []
+            response_parts.append(f"📊 Invoice Overview: {len(invoices)} total invoices worth ₹{total_value:,.0f}")
+            
+            # Status breakdown
+            status_parts = []
+            if len(paid) > 0:
+                status_parts.append(f"✅ {len(paid)} paid (₹{paid_amt:,.0f})")
+            if len(sent) > 0:
+                status_parts.append(f"📤 {len(sent)} sent (₹{sent_amt:,.0f})")
+            if len(draft) > 0:
+                status_parts.append(f"📝 {len(draft)} draft (₹{draft_amt:,.0f})")
+            if len(overdue) > 0:
+                status_parts.append(f"⚠️ {len(overdue)} OVERDUE (₹{overdue_amt:,.0f})")
+            if len(cancelled) > 0:
+                status_parts.append(f"❌ {len(cancelled)} cancelled")
+            
+            if status_parts:
+                response_parts.append("\n• " + "\n• ".join(status_parts))
+            
+            # Add insights
+            if len(overdue) > 0:
+                avg_overdue = overdue_amt / len(overdue) if len(overdue) > 0 else 0
+                response_parts.append(f"\n⚠️ Priority Action: {len(overdue)} invoice{'s' if len(overdue) != 1 else ''} overdue (avg ₹{avg_overdue:,.0f} each) - follow up immediately!")
+            
+            if len(paid) > 0 and total_value > 0:
+                collection_rate = (paid_amt / total_value) * 100
+                response_parts.append(f"\n💰 Collection Rate: {collection_rate:.1f}%")
+            
+            resp = "".join(response_parts)
+            return {
+                "success": True,
+                "operation": "invoice_query",
+                "response": resp,
+                "data": {
+                    "total": len(invoices),
+                    "draft": len(draft),
+                    "sent": len(sent),
+                    "paid": len(paid),
+                    "overdue": len(overdue),
+                    "total_value": total_value,
+                }
+            }
         except Exception as e:
-            return {"success": False, "response": f"Error: {str(e)}"}
+            logger.error("query_invoices_exception", error=str(e), org_id=state.org_id, exc_info=True)
+            return {"success": False, "response": f"I encountered an error fetching your invoices: {str(e)}. Please try again."}
 
     async def _client_revenue_analysis(self, state: ExecutionState) -> Dict[str, Any]:
         """Deterministic, grounded quarter/month-over-period client revenue analysis."""
@@ -785,20 +912,43 @@ Return JSON:
             }
 
     async def _get_financial_summary(self, state: ExecutionState) -> Dict[str, Any]:
+        """
+        Fetch comprehensive financial data and provide natural, conversational summary.
+        This is the core method for general business health queries.
+        """
         try:
             # Defensive check for backend availability
             if self.backend is None:
                 logger.error("backend_unavailable_in_financial_summary", agent=self.name)
                 return {"success": False, "response": "Backend service is temporarily unavailable. Please try again."}
             
+            # Fetch ALL financial data in parallel for complete picture
             results = await asyncio.gather(
                 self.backend.get_finance_metrics(state.business_id, state.org_id, state.user_id),
-                self.backend._request("GET", "/api/invoices", org_id=state.org_id, user_id=state.user_id),
+                self.backend.get_invoices(state.org_id, limit=100, user_id=state.user_id),
+                self.backend.get_clients(state.org_id, limit=100, user_id=state.user_id),
                 return_exceptions=True
             )
 
-            metrics = results[0].data if not isinstance(results[0], Exception) and results[0].success else {}
-            invoices = self._items(results[1].data) if not isinstance(results[1], Exception) and results[1].success else []
+            # Extract metrics
+            metrics_resp = results[0]
+            metrics = {}
+            if not isinstance(metrics_resp, Exception) and getattr(metrics_resp, "success", False):
+                metrics = metrics_resp.data or {}
+            
+            # Extract invoices
+            invoices_resp = results[1]
+            invoices = []
+            if not isinstance(invoices_resp, Exception) and getattr(invoices_resp, "success", False):
+                invoices = invoices_resp.data if isinstance(invoices_resp.data, list) else self._items(invoices_resp.data)
+            
+            # Extract clients
+            clients_data = results[2]
+            clients = []
+            if not isinstance(clients_data, Exception):
+                clients = clients_data if isinstance(clients_data, list) else []
+
+            # Try snapshot if no fresh data
             snapshot_used = False
             if not metrics:
                 metrics = self._snapshot_finance(state)
@@ -806,41 +956,105 @@ Return JSON:
             if not isinstance(metrics, dict):
                 metrics = {}
 
-            revenue = metrics.get("revenue", 0)
-            expenses = metrics.get("expenses", 0)
-            profit = metrics.get("netProfit", 0)
+            # Calculate comprehensive stats
+            revenue = float(metrics.get("revenue", 0))
+            expenses = float(metrics.get("expenses", 0))
+            profit = float(metrics.get("netProfit", 0))
             margin = (profit / max(revenue, 1)) * 100 if revenue > 0 else 0
-            overdue = [i for i in invoices if i.get("status") == "OVERDUE"] if isinstance(invoices, list) else []
-            overdue_amt = sum(float(i.get("totalAmount", 0)) for i in overdue)
-            overdue_count = len(overdue)
-            if not overdue_count:
-                summary = self._snapshot_invoice_summary(state)
-                overdue_count = int(summary.get("overdue") or 0)
+            
+            # Categorize invoices
+            paid_invoices = [i for i in invoices if i.get("status") == "PAID"]
+            pending_invoices = [i for i in invoices if i.get("status") in ("DRAFT", "SENT")]
+            overdue_invoices = [i for i in invoices if i.get("status") == "OVERDUE"]
+            
+            overdue_amt = sum(float(i.get("totalAmount", 0)) for i in overdue_invoices)
+            pending_amt = sum(float(i.get("totalAmount", 0)) for i in pending_invoices)
+            paid_amt = sum(float(i.get("totalAmount", 0)) for i in paid_invoices)
+            
+            total_clients = len(clients)
+            active_clients = len([c for c in clients if c.get("status") == "ACTIVE"])
 
+            # Store context for other agents
             self.share_context_with("revenue", revenue, state)
             self.share_context_with("profit", profit, state)
             self.share_context_with("margin", margin, state)
             self.share_context_with("invoices", invoices, state)
+            self.share_context_with("clients", clients, state)
             self.share_context_with("overdue_amount", overdue_amt, state)
             self.share_context_with("expenses", expenses, state)
 
             agent_memory.store_business(state.org_id, "last_financial_summary", {
                 "revenue": revenue, "expenses": expenses, "profit": profit,
-                "margin": margin, "overdue_count": len(overdue),
-                "overdue_amount": overdue_amt,
+                "margin": margin, "overdue_count": len(overdue_invoices),
+                "overdue_amount": overdue_amt, "total_clients": total_clients,
+                "active_clients": active_clients, "paid_amount": paid_amt,
             })
 
-            resp = f"Revenue: Rs.{revenue:,.0f} | Expenses: Rs.{expenses:,.0f} | Profit: Rs.{profit:,.0f} ({margin:.1f}%). "
-            if overdue_count:
-                resp += f"URGENT: {overdue_count} overdue"
-                if overdue_amt:
-                    resp += f" worth Rs.{overdue_amt:,.0f}"
-                resp += ". "
+            # Check if user has any real data - provide onboarding message if empty
+            has_data = revenue > 0 or expenses > 0 or len(invoices) > 0 or total_clients > 0
+            if not has_data:
+                return {
+                    "success": True,
+                    "operation": "financial_summary",
+                    "response": "I see you haven't added any invoices, clients, or transactions yet. Would you like me to help you get started? I can help you:\n• Create your first invoice\n• Add a client\n• Record a transaction\n\nJust let me know what you'd like to do first!"
+                }
+
+            # Build natural, conversational response
+            response_parts = []
+            
+            # Opening with overall health
+            if revenue > 0 and profit > 0:
+                health_status = "looking healthy" if margin > 10 else "steady" if margin > 0 else "needs attention"
+                response_parts.append(f"Your business is {health_status}!")
+            
+            # Client information
+            if total_clients > 0:
+                client_msg = f"You have {active_clients} active client{'s' if active_clients != 1 else ''}"
+                if active_clients < total_clients:
+                    client_msg += f" (out of {total_clients} total)"
+                response_parts.append(client_msg + ".")
+            
+            # Revenue and financials
+            if revenue > 0:
+                response_parts.append(f"Revenue is at ₹{revenue:,.0f}")
+                if expenses > 0:
+                    response_parts[-1] += f" with expenses of ₹{expenses:,.0f}"
+                if profit != 0:
+                    profit_desc = "profit" if profit > 0 else "loss"
+                    response_parts[-1] += f", giving you a {profit_desc} of ₹{abs(profit):,.0f} ({margin:.1f}% margin)."
+                else:
+                    response_parts[-1] += "."
+            
+            # Invoice summary
+            if len(invoices) > 0:
+                inv_parts = []
+                if len(paid_invoices) > 0:
+                    inv_parts.append(f"{len(paid_invoices)} paid (₹{paid_amt:,.0f})")
+                if len(pending_invoices) > 0:
+                    inv_parts.append(f"{len(pending_invoices)} pending (₹{pending_amt:,.0f})")
+                
+                if inv_parts:
+                    response_parts.append(f"Invoices: {', '.join(inv_parts)}.")
+            
+            # Critical alerts - overdue invoices
+            if len(overdue_invoices) > 0:
+                urgency = "⚠️ URGENT" if overdue_amt > revenue * 0.2 else "⚠️"
+                response_parts.append(
+                    f"{urgency}: You have {len(overdue_invoices)} overdue invoice{'s' if len(overdue_invoices) != 1 else ''} "
+                    f"worth ₹{overdue_amt:,.0f} that need{'s' if len(overdue_invoices) == 1 else ''} immediate attention."
+                )
+            
+            # Add snapshot disclaimer if needed
             if snapshot_used:
-                resp += "(from the last workspace snapshot)"
-            return {"success": True, "operation": "financial_summary", "response": resp}
+                response_parts.append("(This data is from your last workspace snapshot)")
+
+            resp = " ".join(response_parts)
+            return {"success": True, "operation": "financial_summary", "response": resp, 
+                    "metrics": {"revenue": revenue, "profit": profit, "margin": margin, 
+                               "clients": total_clients, "invoices": len(invoices)}}
         except Exception as e:
-            return {"success": False, "response": f"Error: {str(e)}"}
+            logger.error("financial_summary_exception", error=str(e), org_id=state.org_id, exc_info=True)
+            return {"success": False, "response": f"I encountered an error fetching your financial data: {str(e)}. Please try again."}
 
 
 class ComplianceExecutor(BaseExecutor):
