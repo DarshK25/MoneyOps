@@ -36,11 +36,12 @@ def test_normalize_business_id_defaults_invalid_values_to_one():
     assert normalize_business_id(12) == "12"
 
 
-def test_session_manager_refreshes_existing_session_context():
+@pytest.mark.asyncio
+async def test_session_manager_refreshes_existing_session_context():
     manager = SessionManager()
 
-    manager.get_session("sess-1", "user-a", "org-a", business_id=1)
-    session = manager.get_session("sess-1", "user-b", "org-b", business_id=7)
+    await manager.get_session("sess-1", "user-a", "org-a", business_id=1)
+    session = await manager.get_session("sess-1", "user-b", "org-b", business_id=7)
 
     assert session.user_id == "user-b"
     assert session.org_id == "org-b"
@@ -53,10 +54,11 @@ def test_client_display_name_accepts_all_supported_backend_shapes():
     assert _client_display_name({"display_name": "Arjun Desai"}) == "Arjun Desai"
 
 
-def test_intelligent_agent_continues_locked_invoice_for_short_followup():
+@pytest.mark.asyncio
+async def test_intelligent_agent_continues_locked_invoice_for_short_followup():
     agent = IntelligentAgent()
     manager = SessionManager()
-    session = manager.get_session("sess-2", "user-a", "org-a", business_id=1)
+    session = await manager.get_session("sess-2", "user-a", "org-a", business_id=1)
     session.locked_intent = "INVOICE_CREATE"
     session.invoice_draft = object()
 
@@ -65,10 +67,11 @@ def test_intelligent_agent_continues_locked_invoice_for_short_followup():
     assert tool_name == "create_invoice"
 
 
-def test_intelligent_agent_continues_business_context_followup():
+@pytest.mark.asyncio
+async def test_intelligent_agent_continues_business_context_followup():
     agent = IntelligentAgent()
     manager = SessionManager()
-    session = manager.get_session("sess-3", "user-a", "org-a", business_id=1)
+    session = await manager.get_session("sess-3", "user-a", "org-a", business_id=1)
     session.last_tool = "get_business_context"
 
     tool_name, _ = agent._route_query("and what sector is it", session)
@@ -76,10 +79,11 @@ def test_intelligent_agent_continues_business_context_followup():
     assert tool_name == "get_business_context"
 
 
-def test_intelligent_agent_continues_market_followup():
+@pytest.mark.asyncio
+async def test_intelligent_agent_continues_market_followup():
     agent = IntelligentAgent()
     manager = SessionManager()
-    session = manager.get_session("sess-4", "user-a", "org-a", business_id=1)
+    session = await manager.get_session("sess-4", "user-a", "org-a", business_id=1)
     session.last_tool = "search_market"
 
     tool_name, args = agent._route_query("how will this affect my business", session)
@@ -88,10 +92,11 @@ def test_intelligent_agent_continues_market_followup():
     assert args["followup"] is True
 
 
-def test_intelligent_agent_continues_invoice_followup_for_short_fragment():
+@pytest.mark.asyncio
+async def test_intelligent_agent_continues_invoice_followup_for_short_fragment():
     agent = IntelligentAgent()
     manager = SessionManager()
-    session = manager.get_session("sess-4b", "user-a", "org-a", business_id=1)
+    session = await manager.get_session("sess-4b", "user-a", "org-a", business_id=1)
     session.last_tool = "get_all_invoices"
 
     tool_name, args = agent._route_query("are there", session)

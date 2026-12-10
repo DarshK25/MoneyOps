@@ -25,8 +25,8 @@ from app.rag.evaluate import (
 from app.rag.loaders import (
     PlainTextLoader,
     MarkdownLoader,
-    HTMLLoader,
-    JSONLoader,
+    HtmlLoader,
+    JsonLoader,
     resolve_loader,
 )
 
@@ -147,8 +147,8 @@ class TestDocumentLoaders:
         assert docs[0].kind == "markdown"
     
     def test_html_loader(self):
-        """Test HTMLLoader."""
-        loader = HTMLLoader()
+        """Test HtmlLoader."""
+        loader = HtmlLoader()
         content = b"<html><body><h1>Title</h1><p>Content here</p></body></html>"
         docs = loader.load(content, "test.html")
         
@@ -159,8 +159,8 @@ class TestDocumentLoaders:
         assert docs[0].kind == "text"
     
     def test_html_loader_strips_script_style(self):
-        """Test HTMLLoader removes script and style tags."""
-        loader = HTMLLoader()
+        """Test HtmlLoader removes script and style tags."""
+        loader = HtmlLoader()
         content = b"<html><head><style>body{color:red;}</style></head><body><script>alert('hi');</script><p>Visible</p></body></html>"
         docs = loader.load(content, "test.html")
         
@@ -170,19 +170,19 @@ class TestDocumentLoaders:
         assert "color:red" not in docs[0].text
     
     def test_json_loader(self):
-        """Test JSONLoader."""
-        loader = JSONLoader()
+        """Test JsonLoader."""
+        loader = JsonLoader()
         content = b'{"question": "What is GST?", "answer": "Goods and Services Tax"}'
         docs = loader.load(content, "test.json")
         
         assert len(docs) > 0
-        # JSONLoader creates docs from key-value pairs
+        # JsonLoader creates docs from key-value pairs
         combined_text = " ".join(doc.text for doc in docs)
         assert "GST" in combined_text or "Goods and Services Tax" in combined_text
     
     def test_json_loader_with_array(self):
-        """Test JSONLoader with array of items."""
-        loader = JSONLoader()
+        """Test JsonLoader with array of items."""
+        loader = JsonLoader()
         content = b'[{"name": "Item1"}, {"name": "Item2"}]'
         docs = loader.load(content, "items.json")
         
@@ -201,12 +201,12 @@ class TestDocumentLoaders:
     def test_resolve_loader_html(self):
         """Test loader resolution for .html files."""
         loader = resolve_loader("page.html")
-        assert isinstance(loader, HTMLLoader)
+        assert isinstance(loader, HtmlLoader)
     
     def test_resolve_loader_json(self):
         """Test loader resolution for .json files."""
         loader = resolve_loader("data.json")
-        assert isinstance(loader, JSONLoader)
+        assert isinstance(loader, JsonLoader)
     
     def test_loader_unicode_handling(self):
         """Test loaders handle Unicode content correctly."""
@@ -274,8 +274,8 @@ class TestFullEvaluation:
             "PlainTextLoader",
             "MarkdownLoader",
             "PDFLoader",
-            "HTMLLoader",
-            "JSONLoader",
+            "HtmlLoader",
+            "JsonLoader",
         }
         assert loader_names == expected_loaders
     
@@ -338,9 +338,10 @@ class TestMetricsComparison:
         claimed_precision = 0.80
         delta = actual_precision - claimed_precision
         
-        assert delta == -0.05
-        assert abs(delta) == 0.05
+        assert delta == pytest.approx(-0.05)
+        assert abs(delta) == pytest.approx(0.05)
 
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+

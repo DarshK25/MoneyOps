@@ -45,7 +45,7 @@ async def test_client_create_keeps_collecting_when_name_answer_has_no_entities(m
     second = await processor.process("google", _context("client-flow-1", "google"))
     assert second["response_text"] == "What's the client's email address?"
 
-    session = session_manager.get_session("client-flow-1")
+    session = await session_manager.get_session("client-flow-1")
     assert session.client_draft["client_name"] == "google"
     assert session.locked_intent == "CLIENT_CREATE"
 
@@ -95,7 +95,7 @@ async def test_client_create_flow_collects_all_fields_and_saves_client(monkeypat
     assert payload["company"] == "Google"
     assert payload["teamActionCode"] == "1234"
 
-    session = session_manager.get_session("client-flow-2")
+    session = await session_manager.get_session("client-flow-2")
     assert session.client_draft is None
     assert session.locked_intent is None
     assert session.focused_client_id == "client-123"
@@ -138,5 +138,5 @@ async def test_client_create_accepts_name_when_extractor_prefills_current_answer
     assert first["response_text"] == "What's the client's name?"
     assert second["response_text"] == "What's the client's email address?"
 
-    session = session_manager.get_session("client-flow-3")
+    session = await session_manager.get_session("client-flow-3")
     assert session.client_draft["client_name"] == "tommy"

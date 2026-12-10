@@ -1,15 +1,17 @@
+import importlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
-import app.agents.general_agent as general_agent_module
 from app.agents.general_agent import GeneralAgent
 from app.agents.finance_agent import finance_agent
 from app.agents.market_agent import market_agent_instance
 from app.orchestration.agent_router import AgentRouter
 from app.orchestration.intent_classifier import IntentClassifier
 from app.schemas.intents import AgentType, Intent
+
+general_agent_module = importlib.import_module("app.agents.general_agent")
 
 
 @pytest.mark.asyncio

@@ -204,7 +204,7 @@ class TestBug10bProductionReady:
         import asyncio
 
         agent = GeneralAgent()
-        response = asyncio.get_event_loop().run_until_complete(
+        response = asyncio.run(
             agent.process(Intent.GREETING, {}, {})
         )
         assert response.success is True
@@ -218,7 +218,7 @@ class TestBug10bProductionReady:
         import asyncio
 
         agent = GeneralAgent()
-        response = asyncio.get_event_loop().run_until_complete(
+        response = asyncio.run(
             agent.process(Intent.HELP, {}, {})
         )
         assert response.success is True

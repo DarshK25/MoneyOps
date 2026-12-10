@@ -1,4 +1,3 @@
-import asyncio
 import sys
 import types
 import uuid
@@ -78,7 +77,7 @@ async def test_invoice_create_reprompts_when_due_date_is_in_the_past():
     yesterday = (datetime.now().date() - timedelta(days=1)).isoformat()
 
     try:
-        session = session_manager.get_session(session_id, user_id, org_id)
+        session = await session_manager.get_session(session_id, user_id, org_id)
         session.invoice_draft = InvoiceDraft(
             draft_id=str(uuid.uuid4()),
             session_id=session_id,
@@ -92,7 +91,7 @@ async def test_invoice_create_reprompts_when_due_date_is_in_the_past():
             due_date=yesterday,
         )
         session.locked_intent = "INVOICE_CREATE"
-        session_manager.save_session(session)
+        await session_manager.save_session(session)
 
         agent = FinanceAgent()
         response = await agent.handle_invoice_create(
@@ -108,7 +107,7 @@ async def test_invoice_create_reprompts_when_due_date_is_in_the_past():
         assert response.success is True
         assert "before today" in response.message.lower()
 
-        updated = session_manager.get_session(session_id, user_id, org_id)
+        updated = await session_manager.get_session(session_id, user_id, org_id)
         assert updated.invoice_draft is not None
         assert updated.invoice_draft.due_date is None
         assert updated.invoice_draft.last_question_asked == "due_date"
@@ -140,7 +139,7 @@ async def test_session_manager_starts_orchestrator_conversation_after_org_resolu
         "start_conversation",
         new=AsyncMock(return_value=True),
     ) as start_mock, patch("asyncio.create_task", side_effect=fake_create_task):
-        manager.save_session(session)
+        await manager.save_session(session)
 
         assert len(scheduled) == 1
         await scheduled[0]
@@ -182,7 +181,7 @@ async def test_add_turn_bootstraps_conversation_before_logging_message():
         "add_message",
         new=AsyncMock(return_value=True),
     ) as add_message_mock, patch("asyncio.create_task", side_effect=fake_create_task):
-        manager.add_turn("session-2", "assistant", "Hello", "INVOICE_CREATE")
+        await manager.add_turn("session-2", "assistant", "Hello", "INVOICE_CREATE")
 
         assert len(scheduled) == 1
         await scheduled[0]
