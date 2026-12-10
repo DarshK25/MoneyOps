@@ -415,6 +415,151 @@ class BackendHttpAdapter:
         )
         return grpc_result
 
+    async def get_finance_insights(
+        self, business_id: Optional[Any], org_id: str, user_id: Optional[str] = None
+    ) -> BackendResponse:
+        resp = await self._request(
+            "GET",
+            "/api/finance-intelligence/insights",
+            params={"businessId": normalize_business_id(business_id)},
+            org_id=org_id,
+            user_id=user_id,
+        )
+        if resp.success and isinstance(resp.data, dict):
+            resp.data = resp.data.get("data", resp.data)
+        return resp
+
+    async def get_client_revenue_summary(
+        self,
+        business_id: Optional[Any],
+        org_id: str,
+        limit: int = 5,
+        user_id: Optional[str] = None,
+    ) -> BackendResponse:
+        resp = await self._request(
+            "GET",
+            "/api/finance-intelligence/client-revenue-summary",
+            params={
+                "businessId": normalize_business_id(business_id),
+                "limit": limit,
+            },
+            org_id=org_id,
+            user_id=user_id,
+        )
+        if resp.success and isinstance(resp.data, dict):
+            resp.data = resp.data.get("data", resp.data)
+        return resp
+
+    async def get_client_revenue_detail(
+        self,
+        business_id: Optional[Any],
+        client_id: str,
+        org_id: str,
+        user_id: Optional[str] = None,
+    ) -> BackendResponse:
+        resp = await self._request(
+            "GET",
+            f"/api/finance-intelligence/client-revenue/{client_id}",
+            params={"businessId": normalize_business_id(business_id)},
+            org_id=org_id,
+            user_id=user_id,
+        )
+        if resp.success and isinstance(resp.data, dict):
+            resp.data = resp.data.get("data", resp.data)
+        return resp
+
+    async def get_expense_summary(
+        self,
+        org_id: str,
+        period: str = "monthly",
+        category: Optional[str] = None,
+        user_id: Optional[str] = None,
+    ) -> BackendResponse:
+        params: Dict[str, Any] = {"period": period}
+        if category:
+            params["category"] = category
+        resp = await self._request(
+            "GET",
+            "/api/expenses/summary",
+            params=params,
+            org_id=org_id,
+            user_id=user_id,
+        )
+        if resp.success and isinstance(resp.data, dict):
+            resp.data = resp.data.get("data", resp.data)
+        return resp
+
+    async def create_expense(
+        self,
+        org_id: str,
+        user_id: Optional[str],
+        payload: Dict[str, Any],
+    ) -> BackendResponse:
+        resp = await self._request(
+            "POST",
+            "/api/expenses",
+            data=payload,
+            org_id=org_id,
+            user_id=user_id,
+        )
+        if resp.success and isinstance(resp.data, dict):
+            resp.data = resp.data.get("data", resp.data)
+        return resp
+
+    async def get_user_by_id(
+        self, user_id: str, org_id: str
+    ) -> BackendResponse:
+        resp = await self._request(
+            "GET",
+            f"/api/users/{user_id}",
+            org_id=org_id,
+            user_id=user_id,
+        )
+        if resp.success and isinstance(resp.data, dict):
+            resp.data = resp.data.get("data", resp.data)
+        return resp
+
+    async def get_org_users(
+        self, org_id: str, user_id: Optional[str] = None
+    ) -> BackendResponse:
+        resp = await self._request(
+            "GET",
+            "/api/users",
+            org_id=org_id,
+            user_id=user_id,
+        )
+        if resp.success:
+            resp.data = self._unwrap_collection(resp.data)
+        return resp
+
+    async def report_orchestrator_activity(
+        self,
+        org_id: str,
+        user_id: str,
+        intent: str,
+        description: str,
+        status: str = "COMPLETED",
+        session_id: Optional[str] = None,
+        agent_name: Optional[str] = None,
+        activity_type: Optional[str] = None,
+    ) -> BackendResponse:
+        payload = {
+            "type": activity_type or "QUERY_ANSWERED",
+            "description": description,
+            "agentName": agent_name or "Orchestrator",
+            "status": status,
+            "intent": intent,
+            "sessionId": session_id,
+        }
+        resp = await self._request(
+            "POST",
+            "/api/orchestrator/activities",
+            data=payload,
+            org_id=org_id,
+            user_id=user_id,
+        )
+        return resp
+
     async def send_collection_email(
         self,
         invoice_id: str,

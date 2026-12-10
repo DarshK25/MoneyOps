@@ -17,7 +17,7 @@ import {
 import { ArrowLeft, Send, FileText, Loader2, DollarSign, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useUser } from "@/contexts/AuthContext";
+import { authClient } from "@/lib/auth";
 import { formatDate } from "@/lib/utils";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 
@@ -111,7 +111,6 @@ function DarkInput({ ...props }) {
 }
 
 export default function InvoiceDetailPage() {
-    const { user } = useUser();
     const { userId: internalUserId, orgId: internalOrgId } = useOnboardingStatus();
     const navigate = useNavigate();
     const { id } = useParams();
@@ -182,7 +181,7 @@ export default function InvoiceDetailPage() {
                 description: paymentForm.notes,
                 idempotencyKey,
             });
-            toast.success(result.message);
+            toast.success(result?.data?.message || "Payment recorded successfully.");
             setPaymentDialogOpen(false);
             setPaymentForm({ amount: "", paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "bank_transfer", transactionId: "", notes: "" });
             fetchInvoice(invoice.id);
@@ -203,7 +202,7 @@ export default function InvoiceDetailPage() {
         setSending(true);
         try {
             const updated = await api.patch(`/api/invoices/${invoice.id}/send`);
-            setInvoice(updated);
+            setInvoice(updated?.data?.data ?? updated?.data ?? updated);
             toast.success(invoice.status?.toLowerCase() === "sent"
                 ? "Invoice re-sent successfully"
                 : "Invoice emailed successfully");
@@ -234,7 +233,8 @@ export default function InvoiceDetailPage() {
 
         try {
             setDownloadingPdf(true);
-            const token = await getToken();
+            const token = authClient.getToken();
+            if (!token) throw new Error("Your session expired. Please sign in again.");
             const invId = invoice.id || invoice._id;
             const res = await fetch(`/api/invoices/${invId}/download`, {
                 headers: {
@@ -245,7 +245,7 @@ export default function InvoiceDetailPage() {
             });
 
             if (!res.ok) {
-                throw new Error("Failed to export invoice PDF");
+                throw new Error("We couldn't generate that PDF. Please try again.");
             }
 
             const pdfBlob = await res.blob();

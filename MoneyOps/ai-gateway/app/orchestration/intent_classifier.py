@@ -3,7 +3,6 @@ Intent Classification System with business logic and agent routing
 Supports both operational and strategic intents
 """
 from typing import Optional, Dict, Any, List
-from datetime import datetime
 import time
 import re
 import hashlib
@@ -16,8 +15,6 @@ from app.schemas.intents import (
     ComplexityLevel,
     get_intent_requirements,
     get_intent_category,
-    ConfidenceLevel,
-    get_confidence_level,
 )
 
 from app.utils.logger import get_logger
@@ -52,6 +49,11 @@ class IntentClassifier:
                 r"get.*invoices?",
                 r"which invoices?",
                 r"what.*invoices?",
+                r"how many.*invoices?",
+                r"invoice count",
+                r"total.*invoices?",
+                r".*invoices?.*(does|do).+have",
+                r"which client.*invoices?",
             ],
             Intent.PAYMENT_RECORD: [
                 r"record.*payment",
@@ -90,6 +92,29 @@ class IntentClassifier:
                 r"(total|current|monthly).*revenue",
                 r"revenue.*(total|current|now|this month)",
                 r"(current|today|now).*(revenue|income|sales)",
+                r"which client.*highest.*revenue",
+                r"highest.*revenue.*client",
+                r"highest.*paying.*client",
+                r"top.*paying.*client",
+                r"who.*pays.*me.*most",
+                r"who.*paying.*me.*most",
+                r"top.*clients?.*revenue",
+                r"revenue.*from.*client",
+                r"how much.*revenue",
+                r"how much.*(he|she|they).*paying",
+                r"how much.*that client.*paying",
+                r"how much.*gave me",
+                r"client.*contribut.*revenue",
+                r"how much.*remain.*collect",
+                r"how much.*remained.*collect",
+                r"how much.*left.*collect",
+                r"remaining.*collect",
+                r"outstanding.*(money|amount|revenue|payment|payments)",
+                r"receivables?",
+                r"balance due",
+                r"statistics.*business",
+                r"business.*statistics",
+                r"stats.*business",
             ],
 
             # Strategic intents
@@ -136,6 +161,9 @@ class IntentClassifier:
                 r"expansion.*strategy",
                 r"scale.*business",
                 r"growth.*plan",
+                r"growth.*opportunit",
+                r"opportunit.*growth",
+                r"opportunit.*business",
             ],
 
             # Conversational intents
@@ -186,7 +214,7 @@ class IntentClassifier:
             try:
                 requirements = get_intent_requirements(intent)
                 category = get_intent_category(intent)
-            except:
+            except Exception:
                 logger.warning(f"Intent {intent.value} missing from requirements - falling back to LLM")
                 pattern_result = None
             else:
@@ -233,11 +261,15 @@ class IntentClassifier:
         """Fast pattern-based classification; returns dict or None"""
         user_input_lower = (user_input or "").lower().strip()
 
-        fast_intents = {Intent.GREETING, Intent.HELP, Intent.CONFIRMATION, Intent.CANCELLATION}
+        intents = [
+            intent for intent in self.intent_patterns
+            if intent != Intent.GENERAL_QUERY
+        ]
+        if Intent.GENERAL_QUERY in self.intent_patterns:
+            intents.append(Intent.GENERAL_QUERY)
 
-        for intent, patterns in self.intent_patterns.items():
-            if intent not in fast_intents:
-                continue
+        for intent in intents:
+            patterns = self.intent_patterns[intent]
             for pattern in patterns:
                 try:
                     if intent in (Intent.CONFIRMATION, Intent.CANCELLATION, Intent.GREETING, Intent.HELP):

@@ -27,7 +27,7 @@ public class EmailService {
     private String overrideToEmail;
 
     public void sendInviteEmail(String toEmail, String token, String orgName, String role) {
-        String inviteLink = frontendUrl + "/invite/" + token;
+        String inviteLink = frontendUrl + "/auth/invite/" + token;
         String safeOrgName = orgName != null ? orgName : "MoneyOps";
         String safeRole = role != null ? role : "MEMBER";
 

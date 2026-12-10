@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -86,12 +87,13 @@ export default function ClientInputDialog({ dialog, onSubmit, onClose }) {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
-      const data = await api.post(dialog.submit_endpoint, {
+      const response = await api.post(dialog.submit_endpoint, {
         session_id: dialog.session_id,
         dialog_id: dialog.dialog_id,
         fields: values
       });
-      if (data.ui_event) {
+      const data = response?.data?.data ?? response?.data ?? response;
+      if (data?.ui_event) {
         window.dispatchEvent(new CustomEvent("voice:manual_ui_event", { detail: data.ui_event }));
       }
       onSubmit(data);
@@ -100,6 +102,7 @@ export default function ClientInputDialog({ dialog, onSubmit, onClose }) {
       }
     } catch (err) {
       console.error("Failed to submit dialog", err);
+      toast.error(err?.message || "We couldn't save those details. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

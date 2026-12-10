@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { Calculator, TrendingUp, AlertCircle, CheckCircle, Loader2, RefreshCw, ArrowUpRight, ArrowDownRight, IndianRupee } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth, useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 
 function formatInr(value) {
@@ -17,8 +17,6 @@ function toMonthKey(value) {
 }
 
 export default function FinancesPage() {
-    const { getToken } = useAuth();
-    const { user } = useUser();
     const { userId: internalUserId, orgId: internalOrgId } = useOnboardingStatus();
     const [loading, setLoading] = useState(true);
     const [transactions, setTransactions] = useState([]);
@@ -35,36 +33,34 @@ export default function FinancesPage() {
     async function fetchFinanceData() {
         setLoading(true);
         try {
-            const token = await getToken();
-            const headers = {
-                Authorization: `Bearer ${token}`,
-                "X-User-Id": internalUserId,
-                "X-Org-Id": internalOrgId,
-            };
-
-            const [txRes, invRes, metricsRes, orgRes] = await Promise.all([
-                fetch("/api/transactions", { headers }),
-                fetch("/api/invoices", { headers }),
-                fetch("/api/finance-intelligence/metrics?businessId=1", { headers }),
-                fetch("/api/org/my", { headers }),
+            const [txResponse, invoiceResponse, metricsResponse, orgResponse] = await Promise.all([
+                api.get("/api/transactions"),
+                api.get("/api/invoices"),
+                api.get("/api/finance-intelligence/metrics", { businessId: 1 }),
+                api.get("/api/org/my"),
             ]);
 
-            if (txRes.ok) {
-                const data = await txRes.json();
-                setTransactions(Array.isArray(data) ? data : data?.content || data.transactions || []);
-            }
-            if (invRes.ok) {
-                const data = await invRes.json();
-                setInvoices(Array.isArray(data) ? data : data?.content || data?.data || []);
-            }
-            if (metricsRes.ok) setMetrics(await metricsRes.json());
-            if (orgRes.ok) {
-                const orgData = await orgRes.json();
-                setOrgName(orgData?.data?.legalName || "");
-            }
+            const txPayload = txResponse?.data;
+            const txns = Array.isArray(txPayload)
+                ? txPayload
+                : txPayload?.content || txPayload?.data?.content || txPayload?.data || [];
+            setTransactions(Array.isArray(txns) ? txns : []);
+
+            const invoicePayload = invoiceResponse?.data;
+            const invs = Array.isArray(invoicePayload)
+                ? invoicePayload
+                : invoicePayload?.content || invoicePayload?.data?.content || invoicePayload?.data || [];
+            setInvoices(Array.isArray(invs) ? invs : []);
+
+            const metricsPayload = metricsResponse?.data;
+            setMetrics(metricsPayload?.data ?? metricsPayload ?? null);
+
+            const orgPayload = orgResponse?.data;
+            const org = orgPayload?.data ?? orgPayload;
+            setOrgName(org?.legalName || org?.name || "MoneyOps Workspace");
         } catch (error) {
             console.error("Failed to fetch finance data:", error);
-            toast.error("Failed to load financial data");
+            toast.error("We couldn't load your financial data. Please try again.");
         } finally {
             setLoading(false);
         }

@@ -95,26 +95,27 @@ export default function TeamsPage() {
         });
 
         try {
-            const data = await api.post("/api/invites", {
-                email: inviteEmail,
+            const response = await api.post("/api/teams/invite", {
+                email: inviteEmail.trim(),
                 role: "STAFF",
-                teamActionCode
+                teamActionCode: teamActionCode.trim(),
             });
+            const invite = response?.data?.data ?? response?.data ?? response;
 
-            setGeneratedCode(data.token);
+            setGeneratedCode(invite?.token || "");
             setInviteFeedback({
                 tone: "success",
-                title: "Invite email prepared",
-                message: `A fresh invite was created for ${inviteEmail}. You can copy the token too, in case they need a fallback.`,
+                title: "Invitation sent",
+                message: `We emailed an invite to ${inviteEmail}. You can also copy the secure invite link below.`,
             });
             toast.success(`Invite sent to ${inviteEmail}`);
             rememberTeamSecurityCode(internalOrgId, teamActionCode);
             setInviteEmail("");
         } catch (error) {
-            const message = error?.message || "Failed to send invite";
+            const message = error?.message || "We couldn't send that invite. Please try again.";
             setInviteFeedback({
                 tone: "error",
-                title: "Invite failed",
+                title: "Invite not sent",
                 message,
             });
             toast.error(message);
@@ -148,11 +149,23 @@ export default function TeamsPage() {
         }
     };
 
-    const copyToClipboard = () => {
-        navigator.clipboard.writeText(generatedCode);
-        setCopied(true);
-        toast.success("Code copied to clipboard!");
-        setTimeout(() => setCopied(false), 2000);
+    const inviteLink = generatedCode && typeof window !== "undefined"
+        ? `${window.location.origin}/auth/invite/${generatedCode}`
+        : "";
+
+    const copyToClipboard = async () => {
+        if (!inviteLink) {
+            toast.error("There is no invite link to copy yet.");
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(inviteLink);
+            setCopied(true);
+            toast.success("Invite link copied");
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            toast.error("Copy failed. Please select the link and copy it manually.");
+        }
     };
 
     const filtered = Array.isArray(members) ? members.filter(
@@ -365,14 +378,14 @@ export default function TeamsPage() {
                                     <div>
                                         <p className="text-sm font-semibold text-[#4CBB17]">Invite ready</p>
                                         <p className="mt-1 text-xs text-[#A0A0A0]">
-                                            The invite request completed for the selected member. If email delivery is delayed, you can still share the token below as a fallback.
+                                            The invite was created. If email delivery is delayed, share this secure link directly with your teammate.
                                         </p>
                                     </div>
                                 </div>
                             </div>
                             <div className="flex items-center gap-3 p-4 rounded-xl border border-[#2A2A2A] bg-[#111111]">
-                                <code className="flex-1 text-2xl font-mono font-bold tracking-widest text-[#4CBB17] text-center">
-                                    {generatedCode}
+                                <code className="flex-1 text-xs font-mono text-[#4CBB17] break-all">
+                                    {inviteLink}
                                 </code>
                                 <button
                                     onClick={copyToClipboard}

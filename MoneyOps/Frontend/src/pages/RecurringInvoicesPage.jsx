@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { formatDate } from "@/lib/utils";
 
@@ -33,7 +32,6 @@ const FREQUENCY_LABELS = {
 };
 
 export default function RecurringInvoicesPage() {
-    const { user } = useUser();
     const { userId: internalUserId, orgId: internalOrgId } = useOnboardingStatus();
     const navigate = useNavigate();
     const [recurringInvoices, setRecurringInvoices] = useState([]);
@@ -64,8 +62,12 @@ export default function RecurringInvoicesPage() {
     const fetchRecurringInvoices = async () => {
         try {
             setLoading(true);
-            const data = await api.get("/api/recurring-invoices");
-            setRecurringInvoices(Array.isArray(data) ? data : data?.data?.content || data?.content || []);
+            const response = await api.get("/api/recurring-invoices");
+            const payload = response?.data;
+            const list = Array.isArray(payload)
+                ? payload
+                : payload?.content || payload?.data?.content || payload?.data || [];
+            setRecurringInvoices(Array.isArray(list) ? list : []);
         } catch {
             toast.error("Failed to load recurring invoices");
             setRecurringInvoices([]);
@@ -76,8 +78,12 @@ export default function RecurringInvoicesPage() {
 
     const fetchClients = async () => {
         try {
-            const data = await api.get("/api/clients");
-            setClients(Array.isArray(data) ? data : data?.data?.content || data?.content || []);
+            const response = await api.get("/api/clients");
+            const payload = response?.data;
+            const list = Array.isArray(payload)
+                ? payload
+                : payload?.content || payload?.data?.content || payload?.data || [];
+            setClients(Array.isArray(list) ? list : []);
         } catch {
             // Ignore client fetch errors
         }
@@ -119,7 +125,7 @@ export default function RecurringInvoicesPage() {
             });
             fetchRecurringInvoices();
         } catch (error) {
-            toast.error(error.message || "Failed to create recurring invoice");
+            toast.error(error.message || "We couldn't create that schedule. Please try again.");
         }
     };
 

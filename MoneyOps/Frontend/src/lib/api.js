@@ -51,8 +51,12 @@ class ApiClient {
 
     const userData = authClient.getUser();
     if (userData) {
-      if (userData.orgId) headers["X-Org-Id"] = userData.orgId;
-      if (userData.id) headers["X-User-Id"] = userData.id;
+      if (!headers["X-Org-Id"] && !headers["x-org-id"] && userData.orgId) {
+        headers["X-Org-Id"] = userData.orgId;
+      }
+      if (!headers["X-User-Id"] && !headers["x-user-id"] && userData.id) {
+        headers["X-User-Id"] = userData.id;
+      }
     }
 
     // Create the request promise
@@ -123,12 +127,18 @@ class ApiClient {
     cache.clear();
   }
 
-  get(endpoint, paramsOrConfig) {
+  get(endpoint, paramsOrConfig, config) {
     let query = "";
-    if (paramsOrConfig && typeof paramsOrConfig === "object" && !("responseType" in paramsOrConfig)) {
-      query = "?" + new URLSearchParams(paramsOrConfig).toString();
+    let requestConfig = { ...config };
+    if (paramsOrConfig && typeof paramsOrConfig === "object") {
+      const isConfig = "headers" in paramsOrConfig || "responseType" in paramsOrConfig;
+      if (isConfig) {
+        requestConfig = { ...paramsOrConfig, ...config };
+      } else {
+        query = "?" + new URLSearchParams(paramsOrConfig).toString();
+      }
     }
-    return this.request(`${endpoint}${query}`, { method: "GET", ...(paramsOrConfig?.responseType ? {} : {}) });
+    return this.request(`${endpoint}${query}`, { method: "GET", ...requestConfig });
   }
 
   post(endpoint, body, config) {

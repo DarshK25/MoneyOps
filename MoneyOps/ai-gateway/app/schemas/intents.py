@@ -31,6 +31,8 @@ class Intent(str, Enum):
     TRANSACTION_CREATE = "TRANSACTION_CREATE"
     TRANSACTION_EXPENSE = "TRANSACTION_EXPENSE"
     TRANSACTION_INCOME = "TRANSACTION_INCOME"
+    EXPENSE_CREATE = "EXPENSE_CREATE"
+    EXPENSE_QUERY = "EXPENSE_QUERY"
     PAYMENT_RECORD = "PAYMENT_RECORD"
     PAYMENT_QUERY = "PAYMENT_QUERY"
     BALANCE_CHECK = "BALANCE_CHECK"
@@ -322,6 +324,16 @@ INTENT_REQUIREMENTS: Dict[Intent, IntentRequirements] = {
     ),
     Intent.TRANSACTION_QUERY: IntentRequirements(
         optional_entities=["date_range", "type", "category", "account"],
+        primary_agent=AgentType.FINANCE_AGENT,
+        requires_historical_data=True,
+    ),
+    Intent.EXPENSE_CREATE: IntentRequirements(
+        required_entities=["amount", "category"],
+        requires_user_confirmation=True,
+        primary_agent=AgentType.FINANCE_AGENT,
+    ),
+    Intent.EXPENSE_QUERY: IntentRequirements(
+        optional_entities=["category", "date_range", "time_period"],
         primary_agent=AgentType.FINANCE_AGENT,
         requires_historical_data=True,
     ),

@@ -83,7 +83,8 @@ export default function ClientDetailDialog({ client, onClose, onUpdate, onDelete
     setIsSaving(true);
     try {
       const id = client.id || client._id;
-      const updated = await api.put(`/api/clients/${id}`, payload);
+      const response = await api.put(`/api/clients/${id}`, payload);
+      const updated = response?.data?.data ?? response?.data ?? response;
       onUpdate(updated);
       setFormData(updated);
       setIsEditMode(false);

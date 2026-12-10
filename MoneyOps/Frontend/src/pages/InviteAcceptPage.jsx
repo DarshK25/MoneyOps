@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -9,10 +9,11 @@ import { Loader2 } from "lucide-react";
 export default function InviteAcceptPage() {
     const { token } = useParams();
     const navigate = useNavigate();
-    const { isLoaded, isSignedIn } = useUser();
-    const { userId: internalUserId, orgId: internalOrgId, isLoading: statusLoading } = useOnboardingStatus();
+    const { isLoaded, isSignedIn, user, applySession } = useUser();
+    const { userId: internalUserId, refetch: refetchOnboarding, loading: statusLoading } = useOnboardingStatus();
     const [status, setStatus] = useState("processing");
     const [errorMsg, setErrorMsg] = useState("");
+    const acceptedRef = useRef(false);
 
     useEffect(() => {
         if (!isLoaded) return;
@@ -23,24 +24,34 @@ export default function InviteAcceptPage() {
             return;
         }
 
-        if (statusLoading || !internalUserId) return;
+        const effectiveUserId = internalUserId || user?.id;
+        if (statusLoading || !effectiveUserId || acceptedRef.current) return;
+        acceptedRef.current = true;
 
         const handleAccept = async () => {
             try {
-                await api.post(`/api/invites/accept/${token}`);
+                const response = await api.post(`/api/teams/accept/${token}`);
+                const session = response?.data?.data ?? response?.data;
+                const applied = applySession(session);
+                if (!applied.success) {
+                    throw new Error(applied.error);
+                }
+                api.invalidateCache("/api/onboarding/status");
+                await refetchOnboarding();
 
-                toast.success("Successfully joined the organization!");
+                toast.success("You've joined the organization.");
                 navigate("/team");
                 
             } catch (err) {
+                const message = err?.message || "We couldn't accept that invitation. It may have expired.";
                 setStatus("error");
-                setErrorMsg(err.message);
-                toast.error(err.message);
+                setErrorMsg(message);
+                toast.error(message);
             }
         };
 
         handleAccept();
-    }, [isLoaded, isSignedIn, token, navigate, statusLoading, internalUserId]);
+    }, [isLoaded, isSignedIn, token, navigate, statusLoading, internalUserId, user?.id, applySession, refetchOnboarding]);
 
     if (!isLoaded || statusLoading) {
         return (

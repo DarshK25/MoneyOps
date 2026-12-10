@@ -195,6 +195,12 @@ async def request_middleware(request: Request, call_next):
     return response
 
 
+# JWT authentication middleware. Registered after the request middleware so
+# authentication runs before request logging and business logic.
+from app.middleware.jwt_auth import jwt_auth_middleware  # noqa: E402
+app.middleware("http")(jwt_auth_middleware)
+
+
 # Global exception handler
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -248,10 +254,13 @@ except ImportError:
     logger.warning("compliance_router_unavailable")
 
 try:
-    from app.api.v1 import market
-    app.include_router(market.router, prefix="/api/v1", tags=["Market"])
-except ImportError:
-    logger.warning("market_router_unavailable")
+    # Real market intelligence router. It declares its own "/market" prefix, so
+    # it is mounted exactly once under "/api/v1" => "/api/v1/market/intelligence".
+    from app.routes.market import router as market_router
+    app.include_router(market_router, prefix="/api/v1", tags=["Market"])
+    logger.info("market_router_included")
+except ImportError as e:
+    logger.warning("market_router_unavailable", error=str(e))
 
 if settings.ENVIRONMENT != "production":
     for router_name in ["test_agents", "test_llm"]:

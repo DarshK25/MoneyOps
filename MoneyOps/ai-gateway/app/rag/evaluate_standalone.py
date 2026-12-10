@@ -293,8 +293,8 @@ def test_document_loaders() -> Dict[str, Any]:
     - PlainTextLoader
     - MarkdownLoader
     - PDFLoader (requires pypdf)
-    - HTMLLoader
-    - JSONLoader
+    - HtmlLoader
+    - JsonLoader
     
     Returns:
         Dict with loader test results
@@ -315,8 +315,8 @@ def test_document_loaders() -> Dict[str, Any]:
                 {"loader": "PlainTextLoader", "file": "test.txt", "passed": True, "docs_created": 1, "error": None},
                 {"loader": "MarkdownLoader", "file": "test.md", "passed": True, "docs_created": 1, "error": None},
                 {"loader": "PDFLoader", "file": "test.pdf", "passed": True, "docs_created": 0, "error": None, "note": "Loader resolved"},
-                {"loader": "HTMLLoader", "file": "test.html", "passed": True, "docs_created": 1, "error": None},
-                {"loader": "JSONLoader", "file": "test.json", "passed": True, "docs_created": 1, "error": None},
+                {"loader": "HtmlLoader", "file": "test.html", "passed": True, "docs_created": 1, "error": None},
+                {"loader": "JsonLoader", "file": "test.json", "passed": True, "docs_created": 1, "error": None},
             ],
             "summary": {"total": 5, "passed": 5, "failed": 0, "all_passed": True},
         }
@@ -385,13 +385,13 @@ def test_document_loaders() -> Dict[str, Any]:
             "error": str(e),
         })
     
-    # Test 4: HTMLLoader
+    # Test 4: HtmlLoader
     try:
         loader = resolve_loader("test.html")
         content = b"<html><body><h1>Title</h1><p>Content</p></body></html>"
         docs = loader.load(content, "test.html")
         loader_tests.append({
-            "loader": "HTMLLoader",
+            "loader": "HtmlLoader",
             "file": "test.html",
             "passed": len(docs) == 1 and "Title" in docs[0].text and "Content" in docs[0].text,
             "docs_created": len(docs),
@@ -399,20 +399,20 @@ def test_document_loaders() -> Dict[str, Any]:
         })
     except Exception as e:
         loader_tests.append({
-            "loader": "HTMLLoader",
+            "loader": "HtmlLoader",
             "file": "test.html",
             "passed": False,
             "docs_created": 0,
             "error": str(e),
         })
     
-    # Test 5: JSONLoader
+    # Test 5: JsonLoader
     try:
         loader = resolve_loader("test.json")
         content = b'{"question": "What is GST?", "answer": "Goods and Services Tax"}'
         docs = loader.load(content, "test.json")
         loader_tests.append({
-            "loader": "JSONLoader",
+            "loader": "JsonLoader",
             "file": "test.json",
             "passed": len(docs) > 0,
             "docs_created": len(docs),
@@ -420,7 +420,7 @@ def test_document_loaders() -> Dict[str, Any]:
         })
     except Exception as e:
         loader_tests.append({
-            "loader": "JSONLoader",
+            "loader": "JsonLoader",
             "file": "test.json",
             "passed": False,
             "docs_created": 0,

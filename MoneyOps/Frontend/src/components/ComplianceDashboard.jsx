@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
     Shield, AlertTriangle, CheckCircle2, FileText, RefreshCw,
     Download, Calendar as CalendarIcon, AlertCircle, Calculator,
@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 
 const PRIORITY_BADGE = {
     high: "bg-[#CD1C1820] text-[#CD1C18] border-[#CD1C1840]",
@@ -68,29 +67,30 @@ function formatDisplayDate(value) {
         : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export function ComplianceDashboard({ businessId, data, onRefresh, initialTab = "overview" }) {
+function formatStatus(value) {
+    if (!value) return "No live status";
+    return String(value).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function ComplianceDashboard({ data, onRefresh, initialTab = "overview" }) {
     const navigate = useNavigate();
-    const { userId: internalUserId, orgId: internalOrgId } = useOnboardingStatus();
     const [activeTab, setActiveTab] = useState(initialTab);
     const [date, setDate] = useState(new Date());
-    const [deadlines, setDeadlines] = useState([]);
     const [calcResult, setCalcResult] = useState(null);
     const [formData, setFormData] = useState({ amount: "", category: "professional", isIndividual: "true" });
 
-    useEffect(() => {
-        const fetchDeadlines = async () => {
-            if (!businessId || !internalUserId || !internalOrgId) return;
-            try {
-                const json = await api.get("/api/deadlines", { businessId });
-                setDeadlines(json?.data?.deadlines || json?.deadlines || []);
-            } catch (error) {
-                console.error(error);
-                setDeadlines([]);
-            }
-        };
-
-        fetchDeadlines();
-    }, [businessId, internalUserId, internalOrgId]);
+    // Upcoming deadlines are already part of the compliance status payload.
+    const deadlines = useMemo(() => {
+        const raw = Array.isArray(data?.upcomingDeadlines) ? data.upcomingDeadlines : [];
+        return raw.map((deadline, index) => ({
+            id: deadline.id || index,
+            title: deadline.title || deadline.filing || "Filing",
+            dueDate: deadline.dueDate || deadline.due_date,
+            type: deadline.type || (String(deadline.title || "").includes("GST") ? "GST" : "TAX"),
+            priority: deadline.priority || (deadline.status === "urgent" ? "high" : "medium"),
+            status: deadline.status || "pending",
+        }));
+    }, [data]);
 
     useEffect(() => {
         setActiveTab(initialTab || "overview");
@@ -225,7 +225,7 @@ export function ComplianceDashboard({ businessId, data, onRefresh, initialTab = 
                     <p className="text-2xl font-bold" style={{ color: healthColor }}>{complianceScore}/100</p>
                     <p className="text-xs text-[#A0A0A0] mt-1">{complianceScore >= 80 ? "Good standing" : complianceScore > 0 ? "Attention needed" : "Waiting for live data"}</p>
                 </div>
-                <StatCard label="Ready To File" value={readyToFile ? "Yes" : "No"} sub={data?.status || "No live status"} icon={CheckCircle2} iconColor={readyToFile ? "#4CBB17" : "#FFB300"} accent={readyToFile ? "#4CBB17" : "#FFB300"} />
+                <StatCard label="Ready To File" value={readyToFile ? "Yes" : "No"} sub={formatStatus(data?.status)} icon={CheckCircle2} iconColor={readyToFile ? "#4CBB17" : "#FFB300"} accent={readyToFile ? "#4CBB17" : "#FFB300"} />
                 <StatCard label="Net GST Payable" value={formatInr(gstData.netGstPayable)} sub={gstData.period || "Current period"} icon={Calculator} iconColor="#60A5FA" accent="#60A5FA" />
                 <StatCard label="ITC At Risk" value={formatInr(overallItcRiskValue)} sub={itcRiskSubtitle} icon={AlertTriangle} iconColor="#FFB300" accent="#FFB300" />
                 <StatCard label="TDS To Deduct" value={formatInr(tdsData.totalTdsToDeduct)} sub={tdsData.depositDeadline || "7th of next month"} icon={FileText} iconColor="#CD1C18" accent="#CD1C18" />

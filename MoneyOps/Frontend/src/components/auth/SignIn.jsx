@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Loader2, Star, Quote } from "lucide-react";
+import { Loader2, CheckCircle2 } from "lucide-react";
 
 const ROTATING_TEXTS = [
   "Automate your invoicing workflow",
@@ -18,32 +18,17 @@ const ROTATING_TEXTS = [
   "Instant financial reports"
 ];
 
-const REVIEWS = [
-  {
-    name: "Sarah Chen",
-    role: "CFO, TechStart Inc",
-    text: "MoneyOps reduced our invoice processing time by 85%. Game changer for our finance team.",
-    rating: 5
-  },
-  {
-    name: "Michael Rodriguez",
-    role: "Founder, GrowthLabs",
-    text: "The AI insights helped us identify cash flow issues before they became problems. Incredible platform.",
-    rating: 5
-  },
-  {
-    name: "Emily Watson",
-    role: "Finance Manager, CloudScale",
-    text: "We're getting paid 3x faster since switching to MoneyOps. The automation is seamless.",
-    rating: 5
-  }
+const HIGHLIGHTS = [
+  "Create, send, and track GST-ready invoices from one workspace.",
+  "Ask the AI agent to summarize collections, expenses, and cash flow.",
+  "Manage clients, payments, and team access with live workspace data.",
 ];
 
-const STATS = [
-  { value: "$2.5B+", label: "Processed annually" },
-  { value: "10K+", label: "Active businesses" },
-  { value: "99.9%", label: "Uptime SLA" },
-  { value: "4.9/5", label: "Customer rating" }
+const PRODUCT_FACTS = [
+  { value: "Live", label: "workspace data" },
+  { value: "AI", label: "finance copilot" },
+  { value: "GST", label: "invoice-ready" },
+  { value: "Team", label: "role controls" }
 ];
 
 export function SignIn({ redirectUrl = "/" }) {
@@ -51,7 +36,6 @@ export function SignIn({ redirectUrl = "/" }) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [currentTextIndex, setCurrentTextIndex] = useState(0);
-  const [currentReviewIndex, setCurrentReviewIndex] = useState(0);
   const navigate = useNavigate();
   const { signIn } = useAuth();
 
@@ -65,13 +49,6 @@ export function SignIn({ redirectUrl = "/" }) {
     const interval = setInterval(() => {
       setCurrentTextIndex((prev) => (prev + 1) % ROTATING_TEXTS.length);
     }, 3000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentReviewIndex((prev) => (prev + 1) % REVIEWS.length);
-    }, 5000);
     return () => clearInterval(interval);
   }, []);
 
@@ -92,12 +69,13 @@ export function SignIn({ redirectUrl = "/" }) {
   };
 
   const handleGoogleSignIn = () => {
+    if (redirectUrl && redirectUrl !== "/dashboard") {
+      localStorage.setItem("moneyops_post_auth_redirect", redirectUrl);
+    }
     const backendUrl =
       import.meta.env.VITE_OAUTH_URL || import.meta.env.VITE_API_URL || '';
     window.location.href = `${backendUrl}/oauth2/authorization/google`;
   };
-
-  const currentReview = REVIEWS[currentReviewIndex];
 
   return (
     <div className="flex min-h-screen bg-[#0A0A0A] overflow-hidden">
@@ -203,30 +181,28 @@ export function SignIn({ redirectUrl = "/" }) {
                 {ROTATING_TEXTS[currentTextIndex]}
               </h2>
               <p className="text-white/70 text-lg">
-                Join thousands of businesses automating their financial operations with AI-powered intelligence.
+                Run your finance operations with live workspace data and an AI copilot.
               </p>
             </div>
 
-            {/* Customer Review */}
-            <div className="backdrop-blur-xl bg-white/5 rounded-2xl border border-white/10 p-6 transition-all duration-500">
-              <div className="flex items-center gap-1 mb-3">
-                {[...Array(currentReview.rating)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-[#4CBB17] text-[#4CBB17]" />
+            {/* Product highlights */}
+            <div className="backdrop-blur-xl bg-white/5 rounded-2xl border border-white/10 p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4CBB17] mb-4">
+                What you can do
+              </p>
+              <div className="space-y-3">
+                {HIGHLIGHTS.map((highlight) => (
+                  <div key={highlight} className="flex items-start gap-3 text-white/85 text-sm leading-relaxed">
+                    <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-[#4CBB17]" />
+                    <span>{highlight}</span>
+                  </div>
                 ))}
               </div>
-              <Quote className="w-8 h-8 text-[#4CBB17] mb-3 opacity-50" />
-              <p className="text-white/90 text-base mb-4 leading-relaxed">
-                "{currentReview.text}"
-              </p>
-              <div>
-                <p className="text-white font-semibold">{currentReview.name}</p>
-                <p className="text-white/60 text-sm">{currentReview.role}</p>
-              </div>
             </div>
 
-            {/* Stats Grid */}
+            {/* Product facts */}
             <div className="grid grid-cols-2 gap-4">
-              {STATS.map((stat, i) => (
+              {PRODUCT_FACTS.map((stat, i) => (
                 <div
                   key={i}
                   className="backdrop-blur-xl bg-white/5 rounded-xl border border-white/10 p-4"
@@ -242,15 +218,15 @@ export function SignIn({ redirectUrl = "/" }) {
           <div className="flex flex-wrap gap-6 text-sm">
             <div className="flex items-center gap-2 text-white/80">
               <div className="w-2 h-2 rounded-full bg-[#4CBB17] animate-pulse" />
-              <span>Bank-grade security</span>
+              <span>JWT-protected sessions</span>
             </div>
             <div className="flex items-center gap-2 text-white/80">
               <div className="w-2 h-2 rounded-full bg-[#4CBB17] animate-pulse" />
-              <span>24/7 support</span>
+              <span>Role-based team controls</span>
             </div>
             <div className="flex items-center gap-2 text-white/80">
               <div className="w-2 h-2 rounded-full bg-[#4CBB17] animate-pulse" />
-              <span>Free 14-day trial</span>
+              <span>Live financial data</span>
             </div>
           </div>
         </div>
@@ -355,9 +331,13 @@ export function SignIn({ redirectUrl = "/" }) {
 
           <div className="text-center text-sm">
             <span className="text-white/60">Don't have an account? </span>
-            <a href="/auth/sign-up" className="text-[#4CBB17] hover:underline font-medium">
+                <button
+                  type="button"
+                  onClick={() => navigate("/auth/sign-up", { state: { from: { pathname: redirectUrl } } })}
+                  className="text-[#4CBB17] hover:underline font-medium"
+                >
               Sign up
-            </a>
+            </button>
           </div>
         </div>
       </div>

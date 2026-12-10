@@ -16,7 +16,7 @@ const PAGE_TITLES = {
     "/invoices/recurring": "Recurring Invoices",
     "/invoices/bulk": "Bulk Upload",
     "/clients": "Clients",
-    "/crm": "Sales CRM",
+    "/crm": "Clients & Receivables",
     "/market": "Market Intelligence",
     "/finance": "Finance",
     "/intelligence": "Finance Intelligence",

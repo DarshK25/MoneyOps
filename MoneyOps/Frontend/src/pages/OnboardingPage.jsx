@@ -79,7 +79,12 @@ export default function OnboardingPage() {
             setTimeout(() => { navigate("/dashboard", { replace: true }); }, 800);
         } catch (error) {
             console.error("Onboarding error:", error);
-            toast.error(error.message || "Failed to complete onboarding");
+            const rawMessage = error?.response?.data?.message || error?.message || "";
+            const looksUnexpected = /(exception|constraint|duplicate key|sql|internal error|java\.|org\.|status=5\d\d)/i.test(rawMessage);
+            const message = looksUnexpected || !rawMessage
+                ? "We couldn't save those details. Check your GSTIN, PAN, and email, then try again."
+                : rawMessage;
+            toast.error(message);
         } finally {
             setLoading(false);
         }

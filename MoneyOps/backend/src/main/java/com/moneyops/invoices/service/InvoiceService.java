@@ -16,6 +16,7 @@ import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import com.moneyops.invoices.dto.InvoiceDto;
 import com.moneyops.invoices.dto.InvoiceItemDto;
+import com.moneyops.invoices.dto.InvoiceSummaryDto;
 import com.moneyops.invoices.entity.Invoice;
 import com.moneyops.invoices.entity.InvoiceItem;
 import com.moneyops.invoices.entity.InvoiceStatus;
@@ -46,8 +47,10 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -97,45 +100,110 @@ public class InvoiceService {
         return populateClientDetails(invoiceStore.findAllByOrgId(orgId), orgId);
     }
 
+    public InvoiceSummaryDto getInvoiceSummary(String orgId) {
+        if (orgId == null || orgId.isBlank()) {
+            throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
+        }
+        Map<String, Long> counts = invoiceStore.countByStatus(orgId);
+        InvoiceSummaryDto summary = new InvoiceSummaryDto();
+        summary.setPaid(counts.getOrDefault(InvoiceStatus.PAID.name(), 0L));
+        summary.setOverdue(counts.getOrDefault(InvoiceStatus.OVERDUE.name(), 0L));
+        summary.setCancelled(counts.getOrDefault(InvoiceStatus.CANCELLED.name(), 0L));
+        // Pending deliberately excludes CANCELLED (and PAID/OVERDUE).
+        summary.setPending(counts.getOrDefault(InvoiceStatus.DRAFT.name(), 0L)
+                + counts.getOrDefault(InvoiceStatus.SENT.name(), 0L));
+        summary.setTotal(invoiceStore.countByOrgId(orgId));
+        summary.setPaidAmount(invoiceStore.sumPaidAmount(orgId));
+        return summary;
+    }
+
     public void validateAndCalculate(InvoiceDto dto) {
         invoiceValidator.validate(dto);
     }
 
-    public org.springframework.data.domain.Page<InvoiceDto> searchInvoices(String orgId, String status, String clientName, String clientId, int page, int size) {
+    public org.springframework.data.domain.Page<InvoiceDto> searchInvoices(String orgId, String status, String clientName,
+                                                                          String clientId, String search, int page, int size) {
+        if (orgId == null || orgId.isBlank()) {
+            throw new com.moneyops.shared.exceptions.UnauthorizedException("Missing organization context");
+        }
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        
+
+        // Free-text search spans invoice number and client name, which are not both
+        // available as queryable columns, so filter the org's invoices in memory and
+        // paginate the filtered result consistently.
+        if (search != null && !search.trim().isEmpty()) {
+            return searchInvoicesByText(orgId, status, clientId, search.trim(), pageable);
+        }
+
         if (status != null && !status.trim().isEmpty()) {
             InvoiceStatus targetStatus = InvoiceStatus.valueOf(status.toUpperCase());
             Page<Invoice> invoicePage = invoiceStore.findByOrgIdAndStatus(orgId, targetStatus, pageable);
             List<InvoiceDto> dtoList = populateClientDetails(invoicePage.getContent(), orgId);
             return new org.springframework.data.domain.PageImpl<>(dtoList, pageable, invoicePage.getTotalElements());
         }
-        
+
         if (clientId != null && !clientId.trim().isEmpty()) {
             Page<Invoice> invoicePage = invoiceStore.findByOrgIdAndClientId(orgId, clientId, pageable);
             List<InvoiceDto> dtoList = populateClientDetails(invoicePage.getContent(), orgId);
             return new org.springframework.data.domain.PageImpl<>(dtoList, pageable, invoicePage.getTotalElements());
         }
-        
-        // For client name search, use existing method (already optimized with fuzzy matching)
+
+        // For client name search, use existing fuzzy matching, then paginate the result.
         if (clientName != null && !clientName.trim().isEmpty()) {
             final String query = clientName.toLowerCase().trim();
             var clients = clientStore.findAllByOrgId(orgId);
             org.apache.commons.text.similarity.JaroWinklerSimilarity similarity = new org.apache.commons.text.similarity.JaroWinklerSimilarity();
-            
+
             var matchedClientIds = clients.stream()
-                .filter(c -> similarity.apply(query, c.getName().toLowerCase()) > 0.85)
+                .filter(c -> c.getName() != null && similarity.apply(query, c.getName().toLowerCase()) > 0.85)
                 .map(com.moneyops.clients.entity.Client::getId)
                 .collect(Collectors.toSet());
-                
+
             List<Invoice> filtered = invoiceStore.findAllByOrgId(orgId).stream()
                 .filter(inv -> inv.getClientId() != null && matchedClientIds.contains(inv.getClientId()))
+                .sorted(createdAtDesc())
                 .collect(Collectors.toList());
-            List<InvoiceDto> dtoList = populateClientDetails(filtered, orgId);
-            return new org.springframework.data.domain.PageImpl<>(dtoList, pageable, filtered.size());
+            return toPage(filtered, pageable, orgId);
         }
-        
+
         return getAllInvoices(orgId, page, size);
+    }
+
+    private org.springframework.data.domain.Page<InvoiceDto> searchInvoicesByText(String orgId, String status,
+                                                                                 String clientId, String search,
+                                                                                 Pageable pageable) {
+        final InvoiceStatus targetStatus = (status != null && !status.trim().isEmpty())
+                ? InvoiceStatus.valueOf(status.toUpperCase())
+                : null;
+        final String trimmedClientId = (clientId != null && !clientId.trim().isEmpty()) ? clientId.trim() : null;
+        final String needle = search.toLowerCase(Locale.ROOT);
+
+        List<Invoice> filtered = invoiceStore.findAllByOrgId(orgId).stream()
+                .filter(inv -> targetStatus == null || inv.getStatus() == targetStatus)
+                .filter(inv -> trimmedClientId == null || trimmedClientId.equals(inv.getClientId()))
+                .filter(inv -> containsIgnoreCase(inv.getInvoiceNumber(), needle)
+                        || containsIgnoreCase(inv.getClientName(), needle))
+                .sorted(createdAtDesc())
+                .collect(Collectors.toList());
+
+        return toPage(filtered, pageable, orgId);
+    }
+
+    private org.springframework.data.domain.Page<InvoiceDto> toPage(List<Invoice> invoices, Pageable pageable, String orgId) {
+        long total = invoices.size();
+        int start = (int) Math.min(pageable.getOffset(), total);
+        int end = Math.min(start + pageable.getPageSize(), invoices.size());
+        List<Invoice> pageContent = start >= invoices.size() ? List.of() : invoices.subList(start, end);
+        List<InvoiceDto> dtoList = populateClientDetails(pageContent, orgId);
+        return new org.springframework.data.domain.PageImpl<>(dtoList, pageable, total);
+    }
+
+    private Comparator<Invoice> createdAtDesc() {
+        return Comparator.comparing(Invoice::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()));
+    }
+
+    private boolean containsIgnoreCase(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
     }
 
     public InvoiceDto getInvoiceById(String id, String orgId) {
@@ -235,10 +303,23 @@ public class InvoiceService {
         updated.setCreatedByRole(existing.getCreatedByRole());
         updated.setSource(existing.getSource());
         updated.setUpdatedAt(LocalDateTime.now());
-        updated.setAmountPaid(existing.getAmountPaid()); // Preserve amount paid
+        // Preserve any already-recorded payment unless the caller explicitly changes it.
+        updated.setAmountPaid(existing.getAmountPaid() != null ? existing.getAmountPaid() : BigDecimal.ZERO);
+        if (updated.getPaymentDate() == null) {
+            updated.setPaymentDate(existing.getPaymentDate());
+        }
 
         // Since items are embedded, simply saving the updated invoice includes its items
         recalculateInvoiceTotals(updated); // Recalculate totals after item changes
+
+        // Setting status to PAID must record a complete payment, otherwise the
+        // invoice would look paid while amountPaid/balanceDue stay inconsistent.
+        if (updated.getStatus() == InvoiceStatus.PAID) {
+            updated.setPaymentDate(dto.getPaymentDate() != null ? dto.getPaymentDate() : LocalDate.now());
+            updated.setAmountPaid(updated.getTotalAmount() != null ? updated.getTotalAmount() : BigDecimal.ZERO);
+            updated.setBalanceDue(BigDecimal.ZERO);
+        }
+
         Invoice saved = invoiceStore.save(updated);
         return populateClientDetails(saved);
     }

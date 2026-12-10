@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -58,15 +58,37 @@ function formatDateTime(value) {
   return parsed ? parsed.toLocaleString() : "No timestamp";
 }
 
+const COLLECTION_KEYS = ["content", "items", "activities", "conversations", "transactions", "deadlines", "entries", "topClients", "insights"];
+
+function findCollection(node) {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return null;
+  for (const key of COLLECTION_KEYS) {
+    if (Array.isArray(node[key])) return node[key];
+  }
+  return null;
+}
+
 function normalizeCollection(payload) {
   if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.data?.content)) return payload.data.content;
-  if (Array.isArray(payload?.content)) return payload.content;
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.items)) return payload.items;
-  if (Array.isArray(payload?.activities)) return payload.activities;
-  if (Array.isArray(payload?.conversations)) return payload.conversations;
-  if (Array.isArray(payload?.transactions)) return payload.transactions;
+  if (!payload || typeof payload !== "object") return [];
+
+  const direct = findCollection(payload);
+  if (direct) return direct;
+
+  // The shared api client wraps responses as { data, status }; some endpoints add another data layer.
+  if (payload.data != null) {
+    const inner = payload.data;
+    if (Array.isArray(inner)) return inner;
+    const innerCollection = findCollection(inner);
+    if (innerCollection) return innerCollection;
+    if (inner && typeof inner === "object" && inner.data != null) {
+      const deeper = inner.data;
+      if (Array.isArray(deeper)) return deeper;
+      const deeperCollection = findCollection(deeper);
+      if (deeperCollection) return deeperCollection;
+    }
+  }
+
   return [];
 }
 
@@ -85,16 +107,39 @@ function StatCard({ label, value, sub, icon: Icon, iconColor }) {
 
 function buildDerivedActivities(serverActivities, invoices, transactions, clients) {
   const feed = [];
+  const seenIds = new Set();
+  const serverKeys = new Set();
+
+  const addKey = (value) => {
+    if (value === null || value === undefined) return;
+    const key = String(value).trim().toLowerCase();
+    if (key) serverKeys.add(key);
+  };
 
   normalizeCollection(serverActivities).forEach((activity, index) => {
+    const id = activity.id || `server-${index}`;
     feed.push({
-      id: activity.id || `server-${index}`,
+      id,
       timestamp: activity.timestamp || activity.createdAt || activity.startedAt,
       description: activity.description || activity.summary || activity.type || "Orchestrator activity",
       status: activity.status || "completed",
       agent: activity.agent || "Orchestrator",
     });
+    seenIds.add(String(id));
+    [
+      activity.id,
+      activity.source,
+      activity.sourceId,
+      activity.entityId,
+      activity.referenceId,
+      activity.invoiceId,
+      activity.transactionId,
+      activity.invoiceNumber,
+    ].forEach(addKey);
   });
+
+  const isServerDuplicate = (...values) =>
+    values.some((value) => value !== null && value !== undefined && serverKeys.has(String(value).trim().toLowerCase()));
 
   invoices.forEach((invoice) => {
     const status = String(invoice.status || "DRAFT").toUpperCase();
@@ -102,9 +147,15 @@ function buildDerivedActivities(serverActivities, invoices, transactions, client
     const clientName = invoice.clientName || "Unknown client";
     const amount = formatCurrency(invoice.totalAmount || invoice.balanceDue || 0);
     const timestamp = invoice.updatedAt || invoice.issueDate || invoice.createdAt;
+    const id = `invoice-${invoice.id || invoiceNumber}-${status}`;
+
+    // Skip if the server already reported this invoice event.
+    if (isServerDuplicate(invoice.id, invoiceNumber, `invoice-${invoice.id}`, `invoice-${invoiceNumber}`)) return;
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
 
     feed.push({
-      id: `invoice-${invoice.id || invoiceNumber}-${status}`,
+      id,
       timestamp,
       status: status === "PAID" ? "completed" : status === "OVERDUE" ? "warning" : status === "DRAFT" ? "processing" : "active",
       agent: "Finance Agent",
@@ -131,8 +182,13 @@ function buildDerivedActivities(serverActivities, invoices, transactions, client
 
     if (genericIncome) return;
 
+    const id = `txn-${transaction.id || vendor}-${timestamp || "na"}`;
+    if (isServerDuplicate(transaction.id, transaction.referenceId, `txn-${transaction.id}`)) return;
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+
     feed.push({
-      id: `txn-${transaction.id || vendor}-${timestamp || "na"}`,
+      id,
       timestamp,
       status: "completed",
       agent: type === "INCOME" ? "Finance Agent" : "Orchestrator",
@@ -233,6 +289,7 @@ export function OrchestratorDashboard({ businessId = 1 }) {
   const [memories, setMemories] = useState([]);
   const [localVoiceSessions, setLocalVoiceSessions] = useState([]);
   const [selectedConversationId, setSelectedConversationId] = useState(null);
+  const lastRefreshRef = useRef(0);
 
   useEffect(() => {
     if (internalOrgId && user?.id) {
@@ -240,9 +297,9 @@ export function OrchestratorDashboard({ businessId = 1 }) {
     }
   }, [internalOrgId, user?.id]);
 
-  async function fetchOrchestratorData() {
+  async function fetchOrchestratorData({ silent = false } = {}) {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
 
       const [
         orgRes,
@@ -285,9 +342,27 @@ export function OrchestratorDashboard({ businessId = 1 }) {
       setMemories([]);
       setLocalVoiceSessions(listVoiceSessions(storageScope));
     } finally {
-      setLoading(false);
+      lastRefreshRef.current = Date.now();
+      if (!silent) setLoading(false);
     }
   }
+
+  // Keep the "live" view honest: refresh in the background every 60s, and on focus when stale.
+  useEffect(() => {
+    if (!internalOrgId || !user?.id) return undefined;
+    const REFRESH_MS = 60000;
+    const interval = setInterval(() => fetchOrchestratorData({ silent: true }), REFRESH_MS);
+    const handleFocus = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshRef.current < REFRESH_MS) return;
+      fetchOrchestratorData({ silent: true });
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [internalOrgId, user?.id]);
 
   const now = new Date();
   const currentMonth = now.getMonth();
@@ -462,7 +537,7 @@ export function OrchestratorDashboard({ businessId = 1 }) {
           </div>
           <div>
             <h1 className="mo-h1">Orchestrator Command Center</h1>
-            <p className="mo-text-secondary mt-0.5">Real-time workspace overview for {orgName}</p>
+            <p className="mo-text-secondary mt-0.5">Live workspace overview for {orgName} · auto-refreshes every 60s</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

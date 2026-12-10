@@ -78,6 +78,12 @@ public class OnboardingService {
     public OnboardingStatusResponse createBusiness(OnboardingRequest req) {
         log.info("Creating business for userId={}, legalName={}", req.getUserId(), req.getLegalName());
 
+        if (req.getGstin() != null && !req.getGstin().isBlank()) {
+            orgJpaRepository.findByGstin(req.getGstin().trim()).ifPresent(existing -> {
+                throw new ConflictException("A business with this GSTIN is already registered.");
+            });
+        }
+
         OrganizationEntity org = new OrganizationEntity();
         org.setId(UUID.randomUUID().toString());
         org.setLegalName(req.getLegalName());

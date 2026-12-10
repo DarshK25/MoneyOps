@@ -130,7 +130,7 @@ export function AppSidebar(props) {
     },
     {
       href: "/crm",
-      title: "Sales CRM",
+      title: "Clients & Receivables",
       icon: <TrendingUp className="h-4 w-4" />,
     },
     {

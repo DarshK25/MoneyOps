@@ -29,7 +29,9 @@ export default function OAuth2RedirectPage() {
         try {
           const result = await setToken(token);
           if (result.success) {
-            navigate("/dashboard", { replace: true });
+            const intended = localStorage.getItem("moneyops_post_auth_redirect");
+            localStorage.removeItem("moneyops_post_auth_redirect");
+            navigate(intended && intended.startsWith("/") ? intended : "/dashboard", { replace: true });
           } else {
             throw new Error(result.error || "Failed to authenticate");
           }

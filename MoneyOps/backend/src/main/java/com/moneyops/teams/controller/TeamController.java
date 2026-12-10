@@ -1,5 +1,6 @@
 package com.moneyops.teams.controller;
 
+import com.moneyops.auth.dto.TokenResponse;
 import com.moneyops.organizations.dto.BusinessOrganizationDto;
 import com.moneyops.shared.dto.ApiResponse;
 import com.moneyops.teams.dto.InviteDTO;
@@ -44,6 +45,11 @@ public class TeamController {
     @PostMapping("/invite")
     public ResponseEntity<ApiResponse<InviteDTO>> inviteMember(@RequestBody InviteDTO inviteDTO) {
         return ResponseEntity.ok(ApiResponse.success("Invite sent successfully", teamService.inviteMember(inviteDTO)));
+    }
+
+    @PostMapping("/accept/{token}")
+    public ResponseEntity<ApiResponse<TokenResponse>> acceptInvite(@PathVariable String token) {
+        return ResponseEntity.ok(ApiResponse.success("Invitation accepted", teamService.acceptInvite(token)));
     }
 
     @PreAuthorize("hasAnyRole('OWNER','ADMIN')")

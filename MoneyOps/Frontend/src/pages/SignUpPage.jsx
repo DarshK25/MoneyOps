@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 export default function SignUpPage() {
     const { signUp } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const redirectUrl = location.state?.from?.pathname || "/dashboard";
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [name, setName] = useState("");
@@ -18,9 +20,9 @@ export default function SignUpPage() {
         const result = await signUp(email, password, name);
         setLoading(false);
         if (result.success) {
-            navigate("/dashboard", { replace: true });
+            navigate(redirectUrl, { replace: true });
         } else {
-            setError(result.error || "Sign up failed");
+            setError(result.error || "We couldn't create your account. Please try again.");
         }
     };
 

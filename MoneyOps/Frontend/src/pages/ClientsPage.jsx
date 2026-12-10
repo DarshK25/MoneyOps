@@ -147,21 +147,17 @@ export default function ClientsPage() {
         if (!dialogOpen || !voiceDraftActive || !voiceDraftMeta?.session_id) return;
         const timeout = setTimeout(async () => {
             try {
-                await fetch(voiceDraftMeta.submit_endpoint, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        session_id: voiceDraftMeta.session_id,
-                        dialog_id: voiceDraftMeta.dialog_id,
-                        fields: {
-                            name: formData.name,
-                            email: formData.email,
-                            phoneNumber: formData.phoneNumber,
-                            company: formData.company,
-                            gstin: formData.gstin,
-                            notes: formData.notes,
-                        },
-                    }),
+                await api.post(voiceDraftMeta.submit_endpoint, {
+                    session_id: voiceDraftMeta.session_id,
+                    dialog_id: voiceDraftMeta.dialog_id,
+                    fields: {
+                        name: formData.name,
+                        email: formData.email,
+                        phoneNumber: formData.phoneNumber,
+                        company: formData.company,
+                        gstin: formData.gstin,
+                        notes: formData.notes,
+                    },
                 });
             } catch (error) {
                 console.error("Failed to sync voice client draft", error);
@@ -199,8 +195,12 @@ export default function ClientsPage() {
     const fetchClients = async () => {
         try {
             setLoading(true);
-            const data = await api.get("/api/clients");
-            setClients(Array.isArray(data) ? data : data?.data?.content || data?.content || []);
+            const response = await api.get("/api/clients");
+            const payload = response?.data;
+            const list = Array.isArray(payload)
+                ? payload
+                : payload?.content || payload?.data?.content || payload?.data || [];
+            setClients(Array.isArray(list) ? list : []);
         } catch {
             toast.error("Failed to load clients");
             setClients([]);
@@ -232,7 +232,7 @@ export default function ClientsPage() {
             });
             fetchClients();
         } catch (error) {
-            toast.error(error?.message || "Failed to create client");
+            toast.error(error?.message || "We couldn't create that client. Please try again.");
         } finally {
             setSaving(false);
         }
@@ -249,7 +249,7 @@ export default function ClientsPage() {
             setSelectedClient(null);
             fetchClients();
         } catch (error) {
-            toast.error(error.message);
+            toast.error(error?.message || "We couldn't delete that client. Please try again.");
         } finally {
             setSaving(false);
         }

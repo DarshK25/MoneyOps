@@ -34,6 +34,15 @@ class AgentRouter:
       3. Business intents → MasterOrchestrator → domain executor
     """
 
+    AVAILABLE_AGENTS = {
+        AgentType.FINANCE_AGENT,
+        AgentType.GENERAL_AGENT,
+        AgentType.STRATEGY_AGENT,
+    }
+
+    def is_agent_available(self, agent_type: AgentType) -> bool:
+        return agent_type in self.AVAILABLE_AGENTS
+
     INTENT_TO_EXECUTOR = {
         Intent.INVOICE_CREATE: "finance_ops",
         Intent.INVOICE_QUERY: "finance_ops",
@@ -58,8 +67,11 @@ class AgentRouter:
         intent: Intent,
         entities: Dict[str, Any],
         context: Optional[Dict[str, Any]] = None,
+        session_id: Optional[str] = None,
     ) -> "AgentResponse":
-        ctx = context or {}
+        ctx = dict(context or {})
+        if session_id:
+            ctx["session_id"] = session_id
         org_id = ctx.get("org_id", "")
         user_id = ctx.get("user_id")
         session_id = ctx.get("session_id", "voice_default")

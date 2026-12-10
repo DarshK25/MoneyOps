@@ -395,6 +395,7 @@ async def entrypoint(ctx: JobContext):
                     org_id=user_context.get("org_id", "unknown"),
                     session_id=session_id,
                     conversation_history=conversation_history,
+                    auth_token=user_context.get("auth_token"),
                 )
 
                 # ── Inform Frontend Logic (UI + History) ──
@@ -652,6 +653,7 @@ def _extract_user_context(ctx: JobContext) -> dict:
         "user_id": user_id or "unknown",
         "org_id": org_id or "unknown",
         "currency": metadata.get("currency", "INR"),
+        "auth_token": metadata.get("auth_token"),
     }
     logger.info(
         "user_context_extracted",

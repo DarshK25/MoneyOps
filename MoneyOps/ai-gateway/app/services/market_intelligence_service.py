@@ -67,6 +67,68 @@ async def get_business_snapshot(org_uuid: str, business_id: int = 1, user_id: st
         return {}
 
 
+def _normalize_business_profile(org: Dict[str, Any]) -> Dict[str, Any]:
+    """Map the backend organization DTO into the profile shape the dashboard expects.
+
+    The frontend filters citations and buyer lanes using snake_case aliases
+    (business_name, industry_label, activity_label, services, target_market,
+    state, region). We keep the original camelCase fields too so this stays
+    backward compatible with other consumers.
+    """
+    if not isinstance(org, dict) or not org:
+        return {}
+
+    services = org.get("keyProducts")
+    if not isinstance(services, list):
+        services = []
+
+    state = org.get("stateOfRegistration") or org.get("state") or ""
+    business_name = (
+        org.get("legalName")
+        or org.get("tradingName")
+        or org.get("name")
+        or ""
+    )
+
+    profile = dict(org)
+    profile.update(
+        {
+            "business_name": business_name,
+            "industry_label": org.get("industry") or "",
+            "activity_label": org.get("primaryActivity") or "",
+            "services": services,
+            "target_market": org.get("targetMarket") or "",
+            "state": state,
+            "region": org.get("region") or state,
+            "city": org.get("city") or "",
+        }
+    )
+    return profile
+
+
+async def get_business_profile(
+    org_uuid: str,
+    business_id: int = 1,
+    user_id: str = "",
+) -> Dict[str, Any]:
+    """Fetch the org/business profile used to filter market citations."""
+    try:
+        if user_id:
+            resp = await backend.get_my_organization(user_id)
+        else:
+            resp = await backend._request(
+                "GET", f"/api/org/{org_uuid}", org_id=org_uuid
+            )
+
+        data = resp.data if getattr(resp, "success", False) else {}
+        if isinstance(data, dict) and isinstance(data.get("data"), dict):
+            data = data["data"]
+        return _normalize_business_profile(data if isinstance(data, dict) else {})
+    except Exception as exc:
+        logger.warning({"event": "business_profile_error", "error": str(exc)})
+        return {}
+
+
 def _normalize_cache_fragment(text: str) -> str:
     normalized = re.sub(r"[^a-z0-9]+", "_", (text or "").lower()).strip("_")
     return normalized[:80] or "default"
@@ -164,8 +226,19 @@ async def get_market_intelligence_payload(
     force_refresh: bool = False,
     user_query: str = "",
     topic: Optional[str] = None,
+    profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    snapshot = await get_business_snapshot(org_uuid=org_uuid, business_id=business_id, user_id=user_id)
+    snapshot, derived_profile = await asyncio.gather(
+        get_business_snapshot(org_uuid=org_uuid, business_id=business_id, user_id=user_id),
+        get_business_profile(org_uuid=org_uuid, business_id=business_id, user_id=user_id),
+    )
+    snapshot = snapshot or {}
+
+    # Caller-provided profile wins; otherwise use the live org profile. Exposing
+    # it both top-level and inside the snapshot keeps older consumers working.
+    merged_profile = {**derived_profile, **(profile or {})} if profile else derived_profile
+    if merged_profile:
+        snapshot.setdefault("profile", merged_profile)
 
     effective_topic = _infer_market_topic(user_query=user_query, topic=topic)
     cache_key = _build_cache_key(org_uuid, effective_topic, user_query if effective_topic != "overview" else "")
@@ -183,5 +256,6 @@ async def get_market_intelligence_payload(
         "market": market_data,
         "cached": cached is not None,
         "timestamp": market_data.get("timestamp"),
+        "profile": merged_profile,
         "topic": effective_topic,
     }

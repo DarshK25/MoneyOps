@@ -136,6 +136,7 @@ async def jwt_auth_middleware(request: Request, call_next):
         "/api/v1/health",
         "/api/v1/health/live",
         "/api/v1/health/ready",
+        "/metrics",
         "/docs",
         "/openapi.json",
         "/redoc"
@@ -143,8 +144,8 @@ async def jwt_auth_middleware(request: Request, call_next):
     
     path = request.url.path
     
-    # Skip auth for public endpoints
-    if any(path.startswith(pub) for pub in public_paths):
+    # Skip auth for public endpoints and CORS preflight
+    if request.method == "OPTIONS" or path == "/" or any(path.startswith(pub) for pub in public_paths):
         return await call_next(request)
     
     # Extract authorization header

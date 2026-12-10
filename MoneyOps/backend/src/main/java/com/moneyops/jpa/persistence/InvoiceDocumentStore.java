@@ -10,9 +10,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -80,6 +83,34 @@ public class InvoiceDocumentStore {
                 .collect(Collectors.toList());
     }
 
+    public long countByOrgId(String orgId) {
+        return invoiceJpaRepository.countByOrgIdAndDeletedAtIsNull(orgId);
+    }
+
+    /**
+     * Org-scoped status counts for the invoice summary endpoint. Uses a single
+     * grouped query instead of loading every invoice document.
+     */
+    public Map<String, Long> countByStatus(String orgId) {
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : invoiceJpaRepository.countByStatusGroupedByOrgId(orgId)) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) {
+                continue;
+            }
+            counts.put(row[0].toString(), ((Number) row[1]).longValue());
+        }
+        return counts;
+    }
+
+    /**
+     * Total amount of PAID invoices for an org. PAID invoices have
+     * amountPaid == totalAmount, so the queryable total_amount column is exact.
+     */
+    public BigDecimal sumPaidAmount(String orgId) {
+        BigDecimal total = invoiceJpaRepository.sumPaidAmountByOrgId(orgId);
+        return total != null ? total : BigDecimal.ZERO;
+    }
+
     public void softDelete(String id, String orgId) {
         invoiceJpaRepository.findByIdAndOrgIdAndDeletedAtIsNull(id, orgId).ifPresent(entity -> {
             entity.setDeletedAt(LocalDateTime.now());
@@ -124,8 +155,18 @@ public class InvoiceDocumentStore {
             doc.setStatus(InvoiceStatus.valueOf(entity.getStatus()));
         }
         doc.setTotalAmount(entity.getTotalAmount());
-        doc.setDueDate(entity.getDueDate());
-        doc.setIssueDate(entity.getIssueDate());
+        // Never let a null column erase dates that are present in document_data.
+        // Migrated rows can have empty document_data, so columns remain the
+        // fallback only when they actually carry a value.
+        if (entity.getDueDate() != null) {
+            doc.setDueDate(entity.getDueDate());
+        }
+        if (entity.getIssueDate() != null) {
+            doc.setIssueDate(entity.getIssueDate());
+        }
+        if (doc.getIssueDate() == null && entity.getCreatedAt() != null) {
+            doc.setIssueDate(entity.getCreatedAt().toLocalDate());
+        }
         doc.setCreatedAt(entity.getCreatedAt());
         doc.setDeletedAt(entity.getDeletedAt());
     }

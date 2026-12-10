@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 
 const navItems = [
-    { name: "Features", href: "#features" },
+    { name: "Features", href: "#how-it-works" },
     { name: "Agents", href: "#agents" },
     { name: "Pricing", href: "#pricing" },
 ];
@@ -134,16 +134,16 @@ export default function Navigation() {
                         <div className="flex flex-col gap-2 w-full pt-2">
                             {!isSignedIn ? (
                                 <>
-                                    <Link to="/sign-in" className="w-full">
+                                    <Link to="/auth/sign-in" className="w-full">
                                         <button className="w-full text-sm text-[#A0A0A0] border border-[#2A2A2A] rounded-lg py-2">Sign In</button>
                                     </Link>
-                                    <Link to="/sign-up" className="w-full">
+                                    <Link to="/auth/sign-up" className="w-full">
                                         <button className="w-full text-sm font-semibold bg-[#4CBB17] text-black rounded-lg py-2">Get Started</button>
                                     </Link>
                                 </>
                             ) : (
                                 <>
-                                    <Link to="/analytics" className="w-full">
+                                    <Link to="/dashboard" className="w-full">
                                         <button className="w-full text-sm font-semibold bg-[#4CBB17] text-black rounded-lg py-2">Dashboard</button>
                                     </Link>
                                     <button

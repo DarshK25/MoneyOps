@@ -37,7 +37,7 @@ export function OnboardingProvider({ children }) {
         if (isLoaded) {
             check();
         }
-    }, [isLoaded, user?.id]);
+    }, [isLoaded, user?.id, user?.orgId]);
 
     return (
         <OnboardingContext.Provider value={{ loading, complete, userId, orgId, refetch: check }}>

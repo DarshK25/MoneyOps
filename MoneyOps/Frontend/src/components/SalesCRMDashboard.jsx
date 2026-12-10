@@ -24,14 +24,31 @@ function StatCard({ label, value, sub, icon: Icon, iconColor }) {
     );
 }
 
+function unwrap(res) {
+    return res?.data ?? res ?? null;
+}
+
+function toArrayPage(res) {
+    const payload = unwrap(res);
+    if (Array.isArray(payload)) return { items: payload, totalElements: payload.length };
+    const items = Array.isArray(payload?.content) ? payload.content : [];
+    const totalElements = Number(payload?.totalElements ?? items.length);
+    return { items, totalElements: Number.isFinite(totalElements) ? totalElements : items.length };
+}
+
+const CLIENT_STATUSES = ["ACTIVE", "INACTIVE", "SUSPENDED"];
+
 export function SalesCRMDashboard({ businessId, onRefresh }) {
     const navigate = useNavigate();
     const { user } = useUser();
     const { orgId } = useOnboardingStatus();
     const [loading, setLoading] = useState(true);
     const [clients, setClients] = useState([]);
+    const [clientTotal, setClientTotal] = useState(0);
+    const [inactiveTotal, setInactiveTotal] = useState(0);
     const [invoices, setInvoices] = useState([]);
     const [metricsData, setMetricsData] = useState(null);
+    const [revenueSummary, setRevenueSummary] = useState(null);
 
     useEffect(() => {
         if (user?.id) {
@@ -42,15 +59,36 @@ export function SalesCRMDashboard({ businessId, onRefresh }) {
     async function fetchCRMData() {
         setLoading(true);
         try {
-            const [cr, ir, metricsData] = await Promise.all([
-                api.get("/api/clients").catch(() => ({ content: [] })),
-                api.get("/api/invoices").catch(() => ({ content: [] })),
+            const [clientPages, invoicesRes, metricsRes, revenueRes] = await Promise.all([
+                // Query each status explicitly so we never silently drop inactive/suspended clients.
+                Promise.all(CLIENT_STATUSES.map(status =>
+                    api.get("/api/clients", { status, size: 1000 }).catch(() => null)
+                )),
+                api.get("/api/invoices", { size: 1000 }).catch(() => null),
                 api.get("/api/finance-intelligence/metrics", { businessId }).catch(() => null),
+                api.get("/api/finance-intelligence/client-revenue-summary", { businessId, limit: 1000 }).catch(() => null),
             ]);
 
-            setClients(cr?.data?.content || cr.content || cr.data || cr || []);
-            setInvoices(ir?.data?.content || ir.content || ir.data || ir || []);
-            setMetricsData(metricsData);
+            const merged = new Map();
+            let serverTotal = 0;
+            let inactiveServerTotal = 0;
+            clientPages.forEach((res, index) => {
+                const page = toArrayPage(res);
+                page.items.forEach((client) => {
+                    const key = client.id ?? client.email ?? `${index}-${merged.size}`;
+                    if (!merged.has(key)) merged.set(key, client);
+                });
+                if (page.totalElements > 0) serverTotal += page.totalElements;
+                if (CLIENT_STATUSES[index] !== "ACTIVE") inactiveServerTotal += page.totalElements;
+            });
+
+            const mergedClients = Array.from(merged.values());
+            setClients(mergedClients);
+            setClientTotal(serverTotal || mergedClients.length);
+            setInactiveTotal(inactiveServerTotal);
+            setInvoices(toArrayPage(invoicesRes).items);
+            setMetricsData(unwrap(metricsRes));
+            setRevenueSummary(unwrap(revenueRes));
         } catch (error) {
             console.error("Failed to fetch CRM data:", error);
         } finally {
@@ -66,75 +104,106 @@ export function SalesCRMDashboard({ businessId, onRefresh }) {
         );
     }
 
-    // Compute metrics from real data
-    const totalClients = clients.length;
-    const activeClients = clients.filter(c => c.status === "ACTIVE").length;
-    const inactiveClients = clients.filter(c => c.status !== "ACTIVE").length;
-    const totalRevenue = metricsData?.revenue || 0;
-    const avgClientValue = totalClients > 0 ? Math.round(totalRevenue / totalClients) : 0;
-    const collectionRate = metricsData?.collectionRate || 0;
-    const paidCount = metricsData?.paidCount || 0;
-    const totalInvoices = metricsData?.totalInvoices || 0;
-    const paymentRate = totalInvoices > 0 ? Math.round((paidCount / totalInvoices) * 100) : 0;
-    const healthScore = Math.min(100, Math.round(70 + (collectionRate / 3) + (paymentRate / 5)));
+    // Client counts come from the server page total; active/inactive are derived from the full list.
+    const totalClients = clientTotal || clients.length;
+    const activeClients = clients.filter(c => String(c.status || "").toUpperCase() === "ACTIVE").length;
+    const inactiveClients = inactiveTotal > 0
+        ? inactiveTotal
+        : clients.filter(c => String(c.status || "").toUpperCase() !== "ACTIVE").length;
 
-    // Build per-client data: count invoices and revenue per client
-    const clientInvoiceMap = {};
-    if (Array.isArray(invoices)) {
-        invoices.forEach(inv => {
-            const cid = inv.clientId;
-            if (!clientInvoiceMap[cid]) clientInvoiceMap[cid] = { count: 0, revenue: 0, overdue: 0 };
-            clientInvoiceMap[cid].count++;
-            clientInvoiceMap[cid].revenue += inv.totalAmount || 0;
-            if (inv.status === "OVERDUE") {
-                clientInvoiceMap[cid].overdue += (inv.totalAmount || 0) - (inv.paidAmount || 0);
-            }
-        });
-    }
+    const collectionRate = Number(metricsData?.collectionRate || 0);
+    const paidCount = Number(metricsData?.paidCount || 0);
+    const totalInvoices = Number(metricsData?.totalInvoices ?? invoices.length);
+    const paymentRate = totalInvoices > 0 ? Math.round((paidCount / totalInvoices) * 100) : 0;
+    const healthScore = totalInvoices > 0 ? Math.min(100, Math.round((collectionRate + paymentRate) / 2)) : 0;
+
+    // Per-client revenue: prefer the server-side revenue summary; fall back to invoice aggregation.
+    const revenueById = new Map();
+    (revenueSummary?.topClients || []).forEach((item) => {
+        if (item?.clientId != null) revenueById.set(String(item.clientId), item);
+    });
+
+    const invoiceAgg = {};
+    invoices.forEach((inv) => {
+        const key = inv.clientId != null ? String(inv.clientId) : "";
+        if (!key) return;
+        if (!invoiceAgg[key]) invoiceAgg[key] = { count: 0, billed: 0, collected: 0, outstanding: 0 };
+        const total = Number(inv.totalAmount || 0);
+        const paid = Number(inv.amountPaid ?? (String(inv.status || "").toUpperCase() === "PAID" ? total : 0));
+        const balance = Number(inv.balanceDue ?? Math.max(total - paid, 0));
+        invoiceAgg[key].count += 1;
+        invoiceAgg[key].billed += total;
+        invoiceAgg[key].collected += paid;
+        invoiceAgg[key].outstanding += balance;
+    });
 
     const enrichedClients = clients.map(c => {
-        const data = clientInvoiceMap[c.id] || { count: 0, revenue: 0, overdue: 0 };
+        const rev = revenueById.get(String(c.id));
+        const agg = invoiceAgg[String(c.id)] || { count: 0, billed: 0, collected: 0, outstanding: 0 };
+        const revHasData = rev && (
+            Number(rev.billedRevenue || 0) > 0
+            || Number(rev.collectedRevenue || 0) > 0
+            || Number(rev.invoiceCount || 0) > 0
+        );
+        const source = revHasData ? {
+            invoiceCount: Number(rev.invoiceCount || 0),
+            billed: Number(rev.billedRevenue || 0),
+            collected: Number(rev.collectedRevenue || 0),
+            outstanding: Number(rev.outstandingRevenue || 0),
+        } : agg;
         return {
             name: c.name || c.company || "Unknown",
-            invoiceCount: data.count,
-            totalRevenue: data.revenue,
-            overdueRevenue: data.overdue,
-            growth: data.revenue > 0 ? Math.round(Math.random() * 20 + 1) : 0,
-            trend: data.revenue > 0 ? "up" : "down",
+            invoiceCount: source.invoiceCount,
+            billedRevenue: source.billed,
+            collectedRevenue: source.collected,
+            outstandingRevenue: source.outstanding,
+            trend: source.collected > 0 ? "up" : "down",
             status: c.status,
             email: c.email,
         };
-    }).sort((a, b) => b.totalRevenue - a.totalRevenue);
+    }).sort((a, b) => b.billedRevenue - a.billedRevenue);
+
+    const invoiceBilled = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+    const invoiceCollected = invoices.reduce((sum, inv) => sum + Number(inv.amountPaid || 0), 0);
+    const summaryBilled = Number(revenueSummary?.totalBilledRevenue ?? 0);
+    const summaryCollected = Number(revenueSummary?.totalCollectedRevenue ?? 0);
+    // Fall back to invoice totals when the summary returns zero (e.g. invoices without a clientId).
+    const totalBilled = summaryBilled > 0 ? summaryBilled : invoiceBilled;
+    const totalCollected = summaryCollected > 0 ? summaryCollected : invoiceCollected;
+
+    // Overdue must match the rest of the app: prefer the metrics endpoint, fall back to OVERDUE invoices.
+    const overdueInvoices = invoices.filter(inv => String(inv.status || "").toUpperCase() === "OVERDUE");
+    const overdueCount = Number(metricsData?.overdueCount ?? overdueInvoices.length);
+    const overdueAmount = Number(metricsData?.overdueAmount
+        ?? overdueInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount ?? inv.balanceDue ?? 0), 0));
 
     // Build insights from real data
-    const overdueCount = metricsData?.overdueCount || 0;
-    const overdueAmount = metricsData?.overdueAmount || 0;
     const insights = [];
     if (overdueCount > 0) {
         insights.push({
             priority: "high", title: "Overdue Invoices Alert",
-            message: `${overdueCount} invoices totalling ₹${overdueAmount.toLocaleString("en-IN")} are overdue. Follow up immediately.`,
+            message: `${overdueCount} invoice${overdueCount === 1 ? "" : "s"} totalling ₹${overdueAmount.toLocaleString("en-IN")} are overdue. Follow up immediately.`,
             action: "Review Invoices"
         });
     }
     if (inactiveClients > 0) {
         insights.push({
             priority: "medium", title: "Inactive Clients",
-            message: `${inactiveClients} clients are currently inactive. Consider re-engagement campaigns.`,
+            message: `${inactiveClients} client${inactiveClients === 1 ? "" : "s"} are currently inactive. Consider re-engagement campaigns.`,
             action: "View Clients"
         });
     }
-    if (collectionRate < 50) {
+    if (totalInvoices > 0 && collectionRate < 50) {
         insights.push({
             priority: "high", title: "Low Collection Rate",
             message: `Only ${collectionRate.toFixed(1)}% of invoices are being collected on time. This needs attention.`,
             action: "Set Reminders"
         });
     }
-    if (enrichedClients.length > 0 && enrichedClients[0].totalRevenue > 0) {
+    if (enrichedClients.length > 0 && enrichedClients[0].billedRevenue > 0) {
         insights.push({
             priority: "low", title: "Top Client",
-            message: `${enrichedClients[0].name} is your highest revenue client with ₹${enrichedClients[0].totalRevenue.toLocaleString("en-IN")} in payments.`,
+            message: `${enrichedClients[0].name} is your highest billed client with ₹${enrichedClients[0].billedRevenue.toLocaleString("en-IN")} invoiced.`,
             action: "View Details"
         });
     }
@@ -148,8 +217,8 @@ export function SalesCRMDashboard({ businessId, onRefresh }) {
                         <Users className="h-6 w-6 text-[#4CBB17]" />
                     </div>
                     <div>
-                        <h1 className="mo-h1">Sales & CRM Intelligence</h1>
-                        <p className="mo-text-secondary mt-0.5">Real-time client relationship data</p>
+                        <h1 className="mo-h1">Clients &amp; Receivables</h1>
+                        <p className="mo-text-secondary mt-0.5">Revenue &amp; client intelligence from live invoices and payments</p>
                     </div>
                 </div>
                 <button onClick={() => { fetchCRMData(); onRefresh?.(); }} className="mo-btn-secondary flex items-center gap-2 text-sm">
@@ -159,10 +228,10 @@ export function SalesCRMDashboard({ businessId, onRefresh }) {
 
             {/* Key Metrics */}
             <div className="grid gap-4 md:grid-cols-4">
-                <StatCard label="Total Clients" value={totalClients} sub="All clients" icon={Users} iconColor="#A0A0A0" />
+                <StatCard label="Total Clients" value={totalClients} sub="All statuses" icon={Users} iconColor="#A0A0A0" />
                 <StatCard label="Active Clients" value={activeClients} sub={`${inactiveClients} inactive`} icon={Activity} iconColor="#4CBB17" />
                 <StatCard label="Overdue Invoices" value={overdueCount} sub={`₹${overdueAmount.toLocaleString("en-IN")} outstanding`} icon={AlertTriangle} iconColor="#CD1C18" />
-                <StatCard label="Avg Client Value" value={`₹${avgClientValue.toLocaleString("en-IN")}`} sub="Based on revenue" icon={DollarSign} iconColor="#FFB300" />
+                <StatCard label="Collected Revenue" value={`₹${totalCollected.toLocaleString("en-IN")}`} sub={`₹${totalBilled.toLocaleString("en-IN")} billed`} icon={DollarSign} iconColor="#FFB300" />
             </div>
 
             {/* Client Health */}
@@ -172,14 +241,15 @@ export function SalesCRMDashboard({ businessId, onRefresh }) {
                     <span className="text-sm text-[#A0A0A0]">Overall Health Score</span>
                     <span className="text-2xl font-bold text-[#4CBB17]">{healthScore}/100</span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#2A2A2A] mb-5">
+                <div className="h-2 w-full rounded-full bg-[#2A2A2A] mb-2">
                     <div className="h-full rounded-full transition-all" style={{ width: `${healthScore}%`, backgroundColor: "#4CBB17" }} />
                 </div>
+                <p className="text-xs text-[#A0A0A0] mb-5">Derived from collection and payment rates</p>
                 <div className="grid grid-cols-3 gap-4 text-sm">
                     {[
                         { label: "Payment Reliability", value: `${paymentRate}%` },
                         { label: "Collection Rate", value: `${collectionRate.toFixed(0)}%` },
-                        { label: "Retention Rate", value: `${activeClients > 0 ? Math.round((activeClients / totalClients) * 100) : 0}%` },
+                        { label: "Retention Rate", value: `${totalClients > 0 ? Math.round((activeClients / totalClients) * 100) : 0}%` },
                     ].map(({ label, value }) => (
                         <div key={label}>
                             <p className="text-xs text-[#A0A0A0] mb-1">{label}</p>
@@ -204,11 +274,14 @@ export function SalesCRMDashboard({ businessId, onRefresh }) {
                                 </div>
                                 <div>
                                     <p className="font-semibold text-white text-sm">{client.name}</p>
-                                    <p className="text-xs text-[#A0A0A0]">{client.invoiceCount} invoices · {client.overdueRevenue > 0 ? `₹${client.overdueRevenue.toLocaleString("en-IN")} overdue` : (client.email || client.status)}</p>
+                                    <p className="text-xs text-[#A0A0A0]">
+                                        {client.invoiceCount} invoices · ₹{client.collectedRevenue.toLocaleString("en-IN")} collected
+                                        {client.outstandingRevenue > 0 ? ` · ₹${client.outstandingRevenue.toLocaleString("en-IN")} outstanding` : (client.email || "")}
+                                    </p>
                                 </div>
                             </div>
                             <div className="text-right">
-                                <p className="font-semibold text-white text-sm">₹{client.totalRevenue.toLocaleString("en-IN")}</p>
+                                <p className="font-semibold text-white text-sm">₹{client.billedRevenue.toLocaleString("en-IN")} billed</p>
                                 <div className={`text-xs flex items-center justify-end gap-1 ${client.trend === "up" ? "text-[#4CBB17]" : "text-[#CD1C18]"}`}>
                                     {client.trend === "up"
                                         ? <TrendingUp className="h-3 w-3" />

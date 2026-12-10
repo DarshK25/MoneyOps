@@ -17,6 +17,7 @@ export function ProtectedRoute({ children }) {
     const location = useLocation();
 
     const isOnboardingRoute = location.pathname === "/onboarding";
+    const isInviteRoute = location.pathname.startsWith("/auth/invite/");
 
     // ── 1. Auth not yet loaded ────────────────────────────────────────────────
     if (!isLoaded) {
@@ -33,12 +34,12 @@ export function ProtectedRoute({ children }) {
         return <Spinner />;
     }
 
-    if (error && !isOnboardingRoute) {
+    if (error && !isOnboardingRoute && !isInviteRoute) {
         return <StatusError message={statusMessage} onRetry={refetch} />;
     }
 
     // ── 4. Onboarding not complete → send to /onboarding ──────────────────────
-    if (!complete && !isOnboardingRoute) {
+    if (!complete && !isOnboardingRoute && !isInviteRoute) {
         return <Navigate to="/onboarding" replace />;
     }
 

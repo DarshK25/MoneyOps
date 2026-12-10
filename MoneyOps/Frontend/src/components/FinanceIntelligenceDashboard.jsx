@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader2, RefreshCw, Download, TrendingUp, TrendingDown, DollarSign, FileText, Target, Activity, CheckCircle, AlertTriangle, Plus, X, Edit2 } from "lucide-react";
+import { Loader2, RefreshCw, Download, TrendingUp, TrendingDown, DollarSign, FileText, Target, Activity, CheckCircle, AlertTriangle } from "lucide-react";
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
     PieChart as RePieChart, Pie, Cell,
@@ -25,6 +25,14 @@ const BUDGET_STATUS_COLOR = {
     "on-track": "#60A5FA",
     over: "#CD1C18",
 };
+
+function unwrap(res) {
+    return res?.data ?? res ?? null;
+}
+
+function formatInr(value) {
+    return `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+}
 
 function StatCard({ label, value, sub, icon: Icon, iconColor, accent }) {
     return (
@@ -66,11 +74,6 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
     const [budgets, setBudgets] = useState([]);
     const [insights, setInsights] = useState([]);
     const [ledgerEntries, setLedgerEntries] = useState([]);
-    const [showBudgetModal, setShowBudgetModal] = useState(false);
-    const [editingBudget, setEditingBudget] = useState(null);
-    const [budgetForm, setBudgetForm] = useState({ category: "", amount: "", notes: "" });
-    
-    const expenseCategories = ["Marketing", "Operations", "Software", "Travel", "Payroll", "Hardware", "Utilities", "Rent", "Professional Services", "Other"];
 
     const hasRealBudgets = useMemo(() => {
         return (budgets || []).some((b) => Number(b.budgeted || 0) > 0);
@@ -87,137 +90,89 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
     async function fetchFinanceData() {
         setRefreshing(true);
         try {
-            const [metricsRes, budgetsRes, insightsRes, ledgerRes] = await Promise.all([
+            const [metricsRes, budgetsRes, insightsRes, ledgerRes, complianceRes] = await Promise.all([
                 api.get("/api/finance-intelligence/metrics", { businessId }).catch(() => null),
-                api.get("/api/finance-intelligence/budget", { businessId }).catch(() => []),
-                api.get("/api/finance-intelligence/insights", { businessId }).catch(() => []),
-                api.get("/api/finance-intelligence/ledger", { businessId }).catch(() => []),
+                api.get("/api/finance-intelligence/budget", { businessId }).catch(() => null),
+                api.get("/api/finance-intelligence/insights", { businessId }).catch(() => null),
+                api.get("/api/finance-intelligence/ledger", { businessId }).catch(() => null),
+                api.get("/api/compliance/status", { businessId }).catch(() => null),
             ]);
 
-            const metricsData = metricsRes?.data || metricsRes;
-            const budgets = Array.isArray(budgetsRes) ? budgetsRes : (budgetsRes?.data || budgetsRes);
-            const insights = Array.isArray(insightsRes) ? insightsRes : (insightsRes?.data || insightsRes);
-            const ledger = Array.isArray(ledgerRes) ? ledgerRes : (ledgerRes?.data || ledgerRes);
+            const metricsData = unwrap(metricsRes);
+            const budgetData = unwrap(budgetsRes);
+            const insightsData = unwrap(insightsRes);
+            const ledgerData = unwrap(ledgerRes);
+            const complianceData = unwrap(complianceRes);
 
             if (metricsData) {
-                const totalRevenue = metricsData.revenue || 0;
-                const netProfit = metricsData.netProfit || 0;
-                const expenses = metricsData.expenses || 0;
-                const healthScore = totalRevenue > 0 ? Math.min(100, Math.max(0, Math.round(70 + (metricsData.collectionRate / 2) + (netProfit > 0 ? 10 : -10)))) : 85; 
+                const totalRevenue = Number(metricsData.revenue || 0);
+                const expenses = Number(metricsData.expenses || 0);
+                const netProfit = Number(metricsData.netProfit || 0);
+                const gstSummary = complianceData?.gstSummary || null;
+                const tdsSummary = complianceData?.tdsSummary || null;
 
                 setMetrics({
-                    healthScore,
-                    healthRating: healthScore >= 80 ? "Healthy" : healthScore >= 60 ? "Average" : "Needs Attention",
                     totalRevenue,
                     expenses,
-                    netCashflow: netProfit,
-                    grossProfit: totalRevenue - (expenses * 0.4),
                     netProfit,
-                    grossMargin: totalRevenue > 0 ? ((totalRevenue - (expenses * 0.4)) / totalRevenue) * 100 : 0,
                     netMargin: totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0,
-                    gstPayable: metricsData.overdueAmount * 0.18,
-                    tdsPayable: metricsData.expenses * 0.1,
+                    collectionRate: Number(metricsData.collectionRate || 0),
+                    totalInvoices: Number(metricsData.totalInvoices || 0),
+                    overdueCount: Number(metricsData.overdueCount || 0),
+                    overdueAmount: Number(metricsData.overdueAmount || 0),
+                    paidCount: Number(metricsData.paidCount || 0),
+                    gstPayable: gstSummary ? Number(gstSummary.netGstPayable || 0) : null,
+                    gstPeriod: gstSummary?.period || null,
+                    tdsPayable: tdsSummary ? Number(tdsSummary.payable || 0) : null,
                 });
-            } else setMetrics({ healthScore: 85, healthRating: "Healthy", totalRevenue: 5200000, netCashflow: 1200000, gstPayable: 450000, tdsPayable: 120000, grossProfit: 3500000, netProfit: 1800000, grossMargin: 67.3, netMargin: 34.6 });
-
-            if (budgets.length > 0) {
-                setBudgets(budgets.map(b => ({
-                    ...b,
-                    variancePercent: Number(b.budgeted) > 0 ? (b.variance / b.budgeted) * 100 : null,
-                    status: String(b.status || "").toLowerCase() === "no_budget"
-                        ? "no-budget"
-                        : (Number(b.actual) > Number(b.budgeted) ? "over" : "under")
-                })));
-            }
-            else setBudgets([
-                { category: "Marketing", budgeted: 500000, actual: 450000, variance: 50000, variancePercent: -10, status: "under" },
-                { category: "Operations", budgeted: 1200000, actual: 1250000, variance: -50000, variancePercent: 4.1, status: "over" },
-                { category: "Software", budgeted: 300000, actual: 295000, variance: 5000, variancePercent: -1.6, status: "on-track" },
-            ]);
-
-            const insightItems = Array.isArray(insights) ? insights : (insights?.insights || []);
-            if (insightItems.length > 0) {
-                setInsights(insightItems.map((ins, i) => ({
-                    id: String(i),
-                    type: ins.type || "alert",
-                    title: ins.title,
-                    message: ins.description,
-                    priority: (ins.severity || "medium").toLowerCase(),
-                    actionable: ins.actionable,
-                    action: ins.actionable ? "View Details" : null
-                })));
             } else {
-                setInsights([
-                    { id: "1", type: "suggestion", title: "Tax Optimization", message: "Review GST input credits and deductible expenses before month close.", priority: "medium", actionable: true, action: "View Details" }
-                ]);
+                setMetrics(null);
             }
 
-            const ledgerData = Array.isArray(ledger) ? ledger : (ledger?.entries || []);
-            if (ledgerData.length > 0) {
-                setLedgerEntries(ledgerData.map((e) => ({
-                    particular: e.description || e.category || "Transaction",
-                    date: e.date,
-                    debit: e.type === "EXPENSE" ? e.amount : 0,
-                    credit: e.type === "INCOME" ? e.amount : 0,
-                    balance: e.balance || 0
-                })));
-            }
-            else setLedgerEntries([
-                { particular: "Sales Invoice #101", date: new Date().toISOString(), debit: 0, credit: 15000, balance: 15000 },
-                { particular: "Office Rent", date: new Date().toISOString(), debit: 50000, credit: 0, balance: -35000 },
-            ]);
+            const budgetItems = Array.isArray(budgetData?.items)
+                ? budgetData.items
+                : Array.isArray(budgetData) ? budgetData : [];
+            setBudgets(budgetItems.map(b => ({
+                ...b,
+                budgeted: Number(b.budgeted || 0),
+                actual: Number(b.actual || 0),
+                variance: Number(b.variance || 0),
+                variancePercent: Number(b.budgeted) > 0 ? (Number(b.variance) / Number(b.budgeted)) * 100 : null,
+                status: String(b.status || "").toLowerCase() === "no_budget"
+                    ? "no-budget"
+                    : (Number(b.actual) > Number(b.budgeted) ? "over" : "under")
+            })));
+
+            const insightItems = Array.isArray(insightsData?.insights)
+                ? insightsData.insights
+                : Array.isArray(insightsData) ? insightsData : [];
+            setInsights(insightItems.map((ins, i) => ({
+                id: String(i),
+                type: ins.type || "alert",
+                title: ins.title,
+                message: ins.description,
+                priority: (ins.severity || "medium").toLowerCase(),
+                actionable: ins.actionable,
+                action: ins.actionable ? "View Details" : null
+            })));
+
+            const ledgerItems = Array.isArray(ledgerData?.entries)
+                ? ledgerData.entries
+                : Array.isArray(ledgerData) ? ledgerData : [];
+            setLedgerEntries(ledgerItems.map((e) => ({
+                particular: e.description || e.category || "Transaction",
+                date: e.date,
+                debit: e.type === "EXPENSE" ? Number(e.amount || 0) : 0,
+                credit: e.type === "INCOME" ? Number(e.amount || 0) : 0,
+                balance: Number(e.balance || 0)
+            })));
         } catch (error) {
             console.error("Failed to fetch finance data:", error);
-            if (!metrics) setMetrics({ healthScore: 85, healthRating: "Healthy", totalRevenue: 5200000, netCashflow: 1200000, gstPayable: 450000, tdsPayable: 120000, grossProfit: 3500000, netProfit: 1800000, grossMargin: 67.3, netMargin: 34.6 });
+            setMetrics(null);
         } finally {
             setLoading(false);
             setRefreshing(false);
         }
-    }
-
-    async function saveBudget() {
-        if (!budgetForm.category || !budgetForm.amount) return;
-        
-        const now = new Date();
-        const payload = {
-            orgId,
-            year: now.getFullYear(),
-            month: now.getMonth() + 1,
-            category: budgetForm.category,
-            amount: parseFloat(budgetForm.amount),
-            notes: budgetForm.notes
-        };
-
-        try {
-            await api.post("/api/budgets", payload);
-            setShowBudgetModal(false);
-            setEditingBudget(null);
-            setBudgetForm({ category: "", amount: "", notes: "" });
-            fetchFinanceData();
-        } catch (error) {
-            console.error("Failed to save budget:", error);
-        }
-    }
-
-    async function deleteBudget(category) {
-        const now = new Date();
-        try {
-            await api.delete("/api/budgets", {
-                orgId,
-                year: now.getFullYear(),
-                month: now.getMonth() + 1,
-                category
-            });
-            fetchFinanceData();
-        } catch (error) {
-            console.error("Failed to delete budget:", error);
-        }
-    }
-
-    function openEditBudget(budget) {
-        setEditingBudget(budget.category);
-        setBudgetForm({ category: budget.category, amount: String(budget.budgeted), notes: "" });
-        setShowBudgetModal(true);
     }
 
     if (loading) {
@@ -235,10 +190,14 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
         { id: "ledger", label: "Ledger" },
     ];
 
-    const currentMetrics = metrics || { healthScore: 85, healthRating: "Healthy", totalRevenue: 0, netCashflow: 0, gstPayable: 0, tdsPayable: 0, grossProfit: 0, netProfit: 0, grossMargin: 0, netMargin: 0 };
-    const healthScore = currentMetrics.healthScore;
-    const healthRating = currentMetrics.healthRating;
-    const healthColor = healthScore >= 80 ? "#4CBB17" : healthScore >= 60 ? "#FFB300" : "#CD1C18";
+    const emptyMetrics = {
+        totalRevenue: 0, expenses: 0, netProfit: 0, netMargin: 0,
+        collectionRate: 0, totalInvoices: 0, overdueCount: 0, overdueAmount: 0,
+        paidCount: 0, gstPayable: null, gstPeriod: null, tdsPayable: null,
+    };
+    const currentMetrics = metrics || emptyMetrics;
+    const collectionRate = Number(currentMetrics.collectionRate || 0);
+    const collectionColor = collectionRate >= 80 ? "#4CBB17" : collectionRate >= 50 ? "#FFB300" : "#CD1C18";
 
     return (
         <div className="flex flex-col gap-6">
@@ -258,29 +217,30 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                 </button>
             </div>
 
-            {/* Health Score */}
-            <div className="mo-card" style={{ borderColor: `${healthColor}30` }}>
+            {/* Collections */}
+            <div className="mo-card" style={{ borderColor: `${collectionColor}30` }}>
                 <div className="flex items-start justify-between mb-4">
                     <div>
-                        <p className="text-xs text-[#A0A0A0] font-medium uppercase tracking-wide mb-2">Financial Health Score</p>
-                        <p className="text-5xl font-bold" style={{ color: healthColor }}>{healthScore}<span className="text-2xl text-[#A0A0A0] ml-1">/100</span></p>
-                        <span className={`inline-block mt-2 text-xs px-2.5 py-1 rounded-full border font-medium`} style={{ color: healthColor, borderColor: `${healthColor}40`, backgroundColor: `${healthColor}15` }}>
-                            {healthRating}
+                        <p className="text-xs text-[#A0A0A0] font-medium uppercase tracking-wide mb-2">Collection Rate</p>
+                        <p className="text-5xl font-bold" style={{ color: collectionColor }}>{collectionRate.toFixed(1)}<span className="text-2xl text-[#A0A0A0] ml-1">%</span></p>
+                        <span className={`inline-block mt-2 text-xs px-2.5 py-1 rounded-full border font-medium`} style={{ color: collectionColor, borderColor: `${collectionColor}40`, backgroundColor: `${collectionColor}15` }}>
+                            {collectionRate >= 80 ? "Strong collections" : collectionRate >= 50 ? "Mixed collections" : "Needs attention"}
                         </span>
                     </div>
                     <Activity className="h-8 w-8 text-[#2A2A2A]" />
                 </div>
                 <div className="h-2 w-full rounded-full bg-[#2A2A2A]">
-                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${healthScore}%`, backgroundColor: healthColor }} />
+                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(collectionRate, 100)}%`, backgroundColor: collectionColor }} />
                 </div>
+                <p className="text-xs text-[#A0A0A0] mt-3">{currentMetrics.paidCount || 0} of {currentMetrics.totalInvoices || 0} invoices marked paid · all time</p>
             </div>
 
             {/* Key Metrics */}
             <div className="grid gap-4 md:grid-cols-4">
-                <StatCard label="Total Revenue" value={`₹${(currentMetrics.totalRevenue || 0).toLocaleString()}`} sub="Last 90 days" icon={DollarSign} iconColor="#A0A0A0" />
-                <StatCard label="Net Cashflow" value={`₹${(currentMetrics.netCashflow || 0).toLocaleString()}`} sub="Current position" accent={(currentMetrics.netCashflow || 0) >= 0 ? "#4CBB17" : "#CD1C18"} icon={(currentMetrics.netCashflow || 0) >= 0 ? TrendingUp : TrendingDown} iconColor={(currentMetrics.netCashflow || 0) >= 0 ? "#4CBB17" : "#CD1C18"} />
-                <StatCard label="GST Payable" value={`₹${(currentMetrics.gstPayable || 0).toLocaleString()}`} sub="This month" icon={FileText} iconColor="#A0A0A0" />
-                <StatCard label="Net Profit Margin" value={`${(currentMetrics.netMargin || 0).toFixed(1)}%`} sub="Industry: 15–20%" icon={Target} iconColor="#A0A0A0" />
+                <StatCard label="Total Revenue" value={formatInr(currentMetrics.totalRevenue)} sub="All-time income" icon={DollarSign} iconColor="#A0A0A0" />
+                <StatCard label="Net Income" value={formatInr(currentMetrics.netProfit)} sub="All-time income − expenses" accent={(currentMetrics.netProfit || 0) >= 0 ? "#4CBB17" : "#CD1C18"} icon={(currentMetrics.netProfit || 0) >= 0 ? TrendingUp : TrendingDown} iconColor={(currentMetrics.netProfit || 0) >= 0 ? "#4CBB17" : "#CD1C18"} />
+                <StatCard label="GST Payable" value={currentMetrics.gstPayable != null ? formatInr(currentMetrics.gstPayable) : "Not available"} sub={currentMetrics.gstPeriod ? `Period ${currentMetrics.gstPeriod}` : "From compliance status"} icon={FileText} iconColor="#A0A0A0" />
+                <StatCard label="Net Profit Margin" value={`${(currentMetrics.netMargin || 0).toFixed(1)}%`} sub="All time" icon={Target} iconColor="#A0A0A0" />
             </div>
 
             {/* Tabs */}
@@ -301,11 +261,11 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                     {/* AI Insights */}
                     {activeTab === "insights" && (
                         <div className="flex flex-col gap-3">
-                            <p className="text-xs text-[#A0A0A0] mb-1">AI-powered analysis running every 60 seconds</p>
+                            <p className="text-xs text-[#A0A0A0] mb-1">Generated from live invoice and transaction data</p>
                             {insights.length === 0 ? (
                                 <div className="flex flex-col items-center py-16 text-center">
                                     <CheckCircle className="h-10 w-10 text-[#4CBB17] mb-3" />
-                                    <p className="text-[#A0A0A0] text-sm">All systems healthy! No critical insights at the moment.</p>
+                                    <p className="text-[#A0A0A0] text-sm">No insights at the moment. Insights appear once there is invoice or transaction activity.</p>
                                 </div>
                             ) : insights.map(insight => (
                                 <div key={insight.id} className="p-4 rounded-xl border transition-all" style={{
@@ -349,26 +309,23 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                     {/* Budget Analysis */}
                     {activeTab === "budget" && (
                         <div className="flex flex-col gap-5">
-                            <div className="flex items-center justify-between">
-                                <p className="text-xs text-[#A0A0A0]">Monthly expense tracking & variance analysis</p>
-                                <button 
-                                    onClick={() => { setEditingBudget(null); setBudgetForm({ category: "", amount: "", notes: "" }); setShowBudgetModal(true); }}
-                                    className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-[#4CBB17] text-white hover:bg-[#4CBB17]/90 transition-colors"
-                                >
-                                    <Plus className="h-3.5 w-3.5" /> Add Budget
-                                </button>
-                            </div>
+                            <p className="text-xs text-[#A0A0A0]">Actual expense by category from stored transactions</p>
                             {!hasRealBudgets && budgets.length > 0 && (
                                 <div className="rounded-xl border border-[#FFB30040] bg-[#FFB30010] p-4">
                                     <div className="flex items-start gap-3">
                                         <AlertTriangle className="h-4 w-4 text-[#FFB300] mt-0.5 flex-shrink-0" />
                                         <div>
-                                            <p className="text-sm font-semibold text-white">No budgets are configured yet</p>
+                                            <p className="text-sm font-semibold text-white">No budget caps are configured</p>
                                             <p className="text-sm text-[#A0A0A0] mt-1">
-                                                Click "Add Budget" above to set monthly caps for each category.
+                                                Showing real spend by category. Budget caps are not available from this view.
                                             </p>
                                         </div>
                                     </div>
+                                </div>
+                            )}
+                            {budgets.length === 0 && (
+                                <div className="rounded-xl border border-dashed border-[#2A2A2A] p-6 text-sm text-[#A0A0A0] text-center">
+                                    No expense categories were returned for this workspace yet.
                                 </div>
                             )}
                             {budgets.map(budget => (
@@ -399,16 +356,6 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                                             </span>
                                         </div>
                                     </div>
-                                    {budget.status !== "no-budget" && (
-                                        <div className="flex items-center gap-1">
-                                            <button onClick={() => openEditBudget(budget)} className="p-1.5 rounded-lg hover:bg-[#2A2A2A] text-[#A0A0A0] hover:text-white transition-colors">
-                                                <Edit2 className="h-3.5 w-3.5" />
-                                            </button>
-                                            <button onClick={() => deleteBudget(budget.category)} className="p-1.5 rounded-lg hover:bg-[#CD1C1820] text-[#A0A0A0] hover:text-[#CD1C18] transition-colors">
-                                                <X className="h-3.5 w-3.5" />
-                                            </button>
-                                        </div>
-                                    )}
                                 </div>
                             ))}
                             {budgets.length > 0 && (
@@ -418,8 +365,8 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                                         subtitle={hasRealBudgets ? "By category" : "No budgets configured"}
                                         totalValue={budgets.reduce((s, b) => s + Number(b.budgeted || 0), 0)}
                                         newValue={Math.max(...budgets.map(b => Number(b.budgeted || 0)), 0)}
-                                        totalValueLabel={hasRealBudgets ? "Total Budget" : "Total Budget"}
-                                        newValueLabel={hasRealBudgets ? "Highest" : "Highest"}
+                                        totalValueLabel="Total Budget"
+                                        newValueLabel="Highest"
                                         chartData={budgets.map(b => ({ month: b.category.slice(0, 3), value: hasRealBudgets ? Number(b.budgeted || 0) : 0 }))}
                                         defaultBarColor="#2A2A2A"
                                         barColor="#60A5FA"
@@ -451,19 +398,19 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                         <div className="flex flex-col gap-5">
                             <div className="grid gap-5 md:grid-cols-2">
                                 <div>
-                                    <h3 className="font-semibold text-white mb-4">Profit & Loss Summary</h3>
+                                    <h3 className="font-semibold text-white mb-4">Income &amp; Expense Summary</h3>
                                     <div className="flex flex-col gap-3 text-sm">
                                         <div className="flex justify-between py-2 border-b border-[#2A2A2A]">
-                                            <span className="text-[#A0A0A0]">Gross Profit</span>
-                                            <span className="font-bold text-[#4CBB17]">₹{(currentMetrics.grossProfit || 0).toLocaleString()}</span>
+                                            <span className="text-[#A0A0A0]">Total Income</span>
+                                            <span className="font-bold text-[#4CBB17]">{formatInr(currentMetrics.totalRevenue)}</span>
                                         </div>
                                         <div className="flex justify-between py-2 border-b border-[#2A2A2A]">
-                                            <span className="text-[#A0A0A0]">Gross Margin</span>
-                                            <span className="font-semibold text-white">{(currentMetrics.grossMargin || 0).toFixed(1)}%</span>
+                                            <span className="text-[#A0A0A0]">Total Expenses</span>
+                                            <span className="font-semibold text-white">{formatInr(currentMetrics.expenses)}</span>
                                         </div>
                                         <div className="flex justify-between py-2 border-b border-[#2A2A2A]">
                                             <span className="text-[#A0A0A0]">Net Profit</span>
-                                            <span className="font-bold text-[#60A5FA]">₹{(currentMetrics.netProfit || 0).toLocaleString()}</span>
+                                            <span className="font-bold text-[#60A5FA]">{formatInr(currentMetrics.netProfit)}</span>
                                         </div>
                                         <div className="flex justify-between py-2">
                                             <span className="text-[#A0A0A0]">Net Margin</span>
@@ -472,30 +419,33 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                                     </div>
                                 </div>
                                 <div>
-                                    <h3 className="font-semibold text-white mb-4">Profit Breakdown</h3>
-                                    <ResponsiveContainer width="100%" height={200}>
-                                        <RePieChart>
-                                            <Pie data={[{ name: "Gross Profit", value: currentMetrics.grossProfit || 0 }, { name: "Expenses", value: (currentMetrics.grossProfit || 0) - (currentMetrics.netProfit || 0) }]}
-                                                cx="50%" cy="50%" labelLine={false} outerRadius={80} dataKey="value">
-                                                {[0, 1].map((_, index) => <Cell key={`cell-${index}`} fill={CHART_COLORS[index]} />)}
-                                            </Pie>
-                                            <Tooltip content={<CustomTooltip />} />
-                                        </RePieChart>
-                                    </ResponsiveContainer>
+                                    <h3 className="font-semibold text-white mb-4">Income vs Expenses</h3>
+                                    {(currentMetrics.totalRevenue || currentMetrics.expenses) ? (
+                                        <ResponsiveContainer width="100%" height={200}>
+                                            <RePieChart>
+                                                <Pie data={[{ name: "Income", value: Number(currentMetrics.totalRevenue || 0) }, { name: "Expenses", value: Number(currentMetrics.expenses || 0) }]}
+                                                    cx="50%" cy="50%" labelLine={false} outerRadius={80} dataKey="value">
+                                                    {[0, 1].map((_, index) => <Cell key={`cell-${index}`} fill={CHART_COLORS[index]} />)}
+                                                </Pie>
+                                                <Tooltip content={<CustomTooltip />} />
+                                            </RePieChart>
+                                        </ResponsiveContainer>
+                                    ) : (
+                                        <div className="flex items-center justify-center h-[200px] text-sm text-[#A0A0A0]">No income or expense data yet.</div>
+                                    )}
                                 </div>
                             </div>
                             <InteractiveTrendCard
-                                title="Margin Analysis"
-                                subtitle="Gross vs Net breakdown"
-                                totalValue={currentMetrics.grossProfit || 0}
-                                newValue={currentMetrics.netProfit || 0}
-                                totalValueLabel="Gross Profit"
+                                title="Income vs Expenses"
+                                subtitle="All-time totals"
+                                totalValue={Number(currentMetrics.totalRevenue || 0)}
+                                newValue={Number(currentMetrics.netProfit || 0)}
+                                totalValueLabel="Total Income"
                                 newValueLabel="Net Profit"
                                 chartData={[
-                                    { month: "Rev", value: currentMetrics.totalRevenue || 0 },
-                                    { month: "Gross", value: currentMetrics.grossProfit || 0 },
-                                    { month: "Net", value: currentMetrics.netProfit || 0 },
-                                    { month: "Cash", value: currentMetrics.netCashflow || 0 },
+                                    { month: "Income", value: Number(currentMetrics.totalRevenue || 0) },
+                                    { month: "Expenses", value: Number(currentMetrics.expenses || 0) },
+                                    { month: "Net", value: Number(currentMetrics.netProfit || 0) },
                                 ]}
                                 defaultBarColor="#2A2A2A"
                                 barColor="#4CBB17"
@@ -512,7 +462,7 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                             <div className="flex justify-between items-center mb-4">
                                 <div>
                                     <h3 className="font-semibold text-white">General Ledger</h3>
-                                    <p className="text-xs text-[#A0A0A0] mt-0.5">Last 30 days transaction history</p>
+                                    <p className="text-xs text-[#A0A0A0] mt-0.5">Latest transaction entries (all time)</p>
                                 </div>
                                 <button className="mo-btn-secondary flex items-center gap-2 text-sm">
                                     <Download className="h-4 w-4" /> Export
@@ -528,6 +478,11 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[#2A2A2A]">
+                                        {ledgerEntries.length === 0 && (
+                                            <tr>
+                                                <td colSpan={5} className="p-6 text-center text-[#A0A0A0]">No ledger entries yet.</td>
+                                            </tr>
+                                        )}
                                         {ledgerEntries.slice(0, 20).map((entry, idx) => (
                                             <tr key={idx} className="hover:bg-[#1A1A1A] transition-colors">
                                                 <td className="p-3 text-white font-medium">{entry.particular}</td>
@@ -545,73 +500,6 @@ export function FinanceIntelligenceDashboard({ businessId: initialBusinessId }) 
 
                 </div>
             </div>
-
-            {/* Budget Modal */}
-            {showBudgetModal && (
-                <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-                    <div className="rounded-2xl w-full max-w-md" style={{ backgroundColor: "#1A1A1A", border: "1px solid #2A2A2A" }}>
-                        <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: "#2A2A2A" }}>
-                            <h3 className="text-lg font-semibold text-white">
-                                {editingBudget ? "Edit Budget" : "Add Budget"}
-                            </h3>
-                            <button onClick={() => setShowBudgetModal(false)} className="p-1.5 rounded-lg hover:bg-[#2A2A2A] text-[#A0A0A0]">
-                                <X className="h-5 w-5" />
-                            </button>
-                        </div>
-                        <div className="p-5 space-y-4">
-                            <div>
-                                <label className="block text-sm text-[#A0A0A0] mb-1.5">Category</label>
-                                <select
-                                    value={budgetForm.category}
-                                    onChange={(e) => setBudgetForm({ ...budgetForm, category: e.target.value })}
-                                    className="w-full px-3 py-2.5 rounded-lg bg-[#2A2A2A] border border-[#3A3A3A] text-white focus:outline-none focus:border-[#4CBB17]"
-                                    disabled={!!editingBudget}
-                                >
-                                    <option value="">Select category</option>
-                                    {expenseCategories.map(cat => (
-                                        <option key={cat} value={cat}>{cat}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div>
-                                <label className="block text-sm text-[#A0A0A0] mb-1.5">Monthly Budget (₹)</label>
-                                <input
-                                    type="number"
-                                    value={budgetForm.amount}
-                                    onChange={(e) => setBudgetForm({ ...budgetForm, amount: e.target.value })}
-                                    placeholder="Enter amount"
-                                    className="w-full px-3 py-2.5 rounded-lg bg-[#2A2A2A] border border-[#3A3A3A] text-white focus:outline-none focus:border-[#4CBB17]"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm text-[#A0A0A0] mb-1.5">Notes (optional)</label>
-                                <textarea
-                                    value={budgetForm.notes}
-                                    onChange={(e) => setBudgetForm({ ...budgetForm, notes: e.target.value })}
-                                    placeholder="Add notes..."
-                                    rows={2}
-                                    className="w-full px-3 py-2.5 rounded-lg bg-[#2A2A2A] border border-[#3A3A3A] text-white focus:outline-none focus:border-[#4CBB17] resize-none"
-                                />
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3 p-5 border-t" style={{ borderColor: "#2A2A2A" }}>
-                            <button
-                                onClick={() => setShowBudgetModal(false)}
-                                className="flex-1 px-4 py-2.5 rounded-lg border border-[#3A3A3A] text-[#A0A0A0] hover:bg-[#2A2A2A] transition-colors"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={saveBudget}
-                                disabled={!budgetForm.category || !budgetForm.amount}
-                                className="flex-1 px-4 py-2.5 rounded-lg bg-[#4CBB17] text-white hover:bg-[#4CBB17]/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {editingBudget ? "Update" : "Save"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

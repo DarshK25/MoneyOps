@@ -1,15 +1,15 @@
 package com.moneyops.settings.service;
 
-import com.moneyops.organizations.entity.BusinessOrganization;
-import com.moneyops.organizations.mapper.OrganizationMapper;
-import com.moneyops.organizations.repository.BusinessOrganizationRepository;
+import com.moneyops.jpa.entity.OrganizationEntity;
+import com.moneyops.jpa.entity.UserEntity;
+import com.moneyops.jpa.persistence.OrganizationDocumentStore;
+import com.moneyops.jpa.repository.UserJpaRepository;
+import com.moneyops.organizations.dto.BusinessOrganizationDto;
 import com.moneyops.organizations.validator.OrganizationValidator;
 import com.moneyops.settings.dto.*;
 import com.moneyops.settings.entity.UserSettings;
 import com.moneyops.settings.repository.UserSettingsRepository;
 import com.moneyops.shared.utils.OrgContext;
-import com.moneyops.users.entity.User;
-import com.moneyops.users.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,9 +24,8 @@ import java.util.List;
 public class SettingsService {
 
     private final UserSettingsRepository userSettingsRepository;
-    private final UserRepository userRepository;
-    private final BusinessOrganizationRepository orgRepository;
-    private final OrganizationMapper mapper;
+    private final UserJpaRepository userJpaRepository;
+    private final OrganizationDocumentStore organizationStore;
     private final OrganizationValidator validator;
 
     public SettingsResponseDto getSettings() {
@@ -40,21 +39,20 @@ public class SettingsService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Organization context is missing");
         }
 
-        User user = userRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId)
+        UserEntity user = userJpaRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        BusinessOrganization org = orgRepository.findByIdAndDeletedAtIsNull(orgId)
+        OrganizationEntity org = organizationStore.findById(orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Organization not found"));
 
-        UserSettings userSettings = userSettingsRepository.findByOrgIdAndUserId(orgId, userId)
-                .orElse(UserSettings.builder().orgId(orgId).userId(userId).build());
+        UserSettings userSettings = getOrCreateUserSettings(orgId, userId);
 
         SettingsResponseDto response = new SettingsResponseDto();
         response.setProfile(toProfileSettingsDto(user, userSettings));
         response.setBusiness(toBusinessSettingsDto(org));
         response.setNotifications(toNotificationSettingsDto(userSettings));
         response.setSecurity(toSecuritySettingsDto(org));
-        response.setPermissions(toPermissionsDto(user, org));
+        response.setPermissions(toPermissionsDto(user));
         return response;
     }
 
@@ -80,11 +78,10 @@ public class SettingsService {
         String userId = OrgContext.getUserId();
         String orgId = OrgContext.getOrgId();
 
-        User user = userRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId)
+        UserEntity user = userJpaRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        UserSettings userSettings = userSettingsRepository.findByOrgIdAndUserId(orgId, userId)
-                .orElse(UserSettings.builder().orgId(orgId).userId(userId).build());
+        UserSettings userSettings = getOrCreateUserSettings(orgId, userId);
 
         userSettings.setFirstName(profile.getFirstName());
         userSettings.setLastName(profile.getLastName());
@@ -98,7 +95,7 @@ public class SettingsService {
                 .orElse(null);
         user.setName(fullName);
         user.setPhone(profile.getPhone());
-        userRepository.save(user);
+        userJpaRepository.save(user);
 
         return getSettings();
     }
@@ -111,20 +108,20 @@ public class SettingsService {
         String userId = OrgContext.getUserId();
         String orgId = OrgContext.getOrgId();
 
-        User user = userRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId)
+        UserEntity user = userJpaRepository.findByIdAndOrgIdAndDeletedAtIsNull(userId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        if (user.getRole() != User.Role.OWNER) {
+        if (!isOwner(user)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owner can update business settings");
         }
 
-        BusinessOrganization org = orgRepository.findByIdAndDeletedAtIsNull(orgId)
+        OrganizationEntity org = organizationStore.findById(orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Organization not found"));
 
-        validator.validate(toBusinessOrgDto(business));
-
-        mergeBusinessOrganization(org, business);
-        orgRepository.save(org);
+        BusinessOrganizationDto orgDto = toBusinessOrgDto(business);
+        orgDto.setId(org.getId());
+        validator.validate(orgDto);
+        organizationStore.saveFromDto(orgDto, userId);
 
         return getSettings();
     }
@@ -137,8 +134,7 @@ public class SettingsService {
         String userId = OrgContext.getUserId();
         String orgId = OrgContext.getOrgId();
 
-        UserSettings userSettings = userSettingsRepository.findByOrgIdAndUserId(orgId, userId)
-                .orElse(UserSettings.builder().orgId(orgId).userId(userId).build());
+        UserSettings userSettings = getOrCreateUserSettings(orgId, userId);
 
         userSettings.setInvoiceDue(notifications.isInvoiceDue());
         userSettings.setPaymentReceived(notifications.isPaymentReceived());
@@ -150,7 +146,17 @@ public class SettingsService {
         return getSettings();
     }
 
-    private ProfileSettingsDto toProfileSettingsDto(User user, UserSettings userSettings) {
+    private UserSettings getOrCreateUserSettings(String orgId, String userId) {
+        return userSettingsRepository.findByOrgIdAndUserId(orgId, userId)
+                .orElseGet(() -> userSettingsRepository.save(
+                        UserSettings.builder().orgId(orgId).userId(userId).build()));
+    }
+
+    private boolean isOwner(UserEntity user) {
+        return "OWNER".equalsIgnoreCase(user.getRole());
+    }
+
+    private ProfileSettingsDto toProfileSettingsDto(UserEntity user, UserSettings userSettings) {
         ProfileSettingsDto dto = new ProfileSettingsDto();
         dto.setFirstName(userSettings.getFirstName() != null ? userSettings.getFirstName() : (user.getName() != null && user.getName().contains(" ") ? user.getName().substring(0, user.getName().indexOf(" ")) : user.getName()));
         dto.setLastName(userSettings.getLastName() != null ? userSettings.getLastName() : (user.getName() != null && user.getName().contains(" ") ? user.getName().substring(user.getName().indexOf(" ") + 1) : null));
@@ -160,40 +166,44 @@ public class SettingsService {
         return dto;
     }
 
-    private BusinessSettingsDto toBusinessSettingsDto(BusinessOrganization org) {
+    private BusinessSettingsDto toBusinessSettingsDto(OrganizationEntity org) {
+        BusinessOrganizationDto src = organizationStore.toDto(org);
         BusinessSettingsDto dto = new BusinessSettingsDto();
-        dto.setId(org.getId());
-        dto.setLegalName(org.getLegalName());
-        dto.setTradingName(org.getTradingName());
-        dto.setBusinessType(org.getBusinessType());
-        dto.setIndustry(org.getIndustry());
-        dto.setRegistrationDate(org.getRegistrationDate());
-        dto.setAnnualTurnoverRange(org.getAnnualTurnover());
-        dto.setPrimaryEmail(org.getPrimaryEmail());
-        dto.setPrimaryPhone(org.getPrimaryPhone());
-        dto.setWebsite(org.getWebsite());
-        dto.setEmployeeCount(org.getEmployeeCount());
-        dto.setRegisteredAddress(org.getRegisteredAddress());
-        dto.setPincode(org.getPincode());
-        dto.setPanNumber(org.getPanNumber());
-        dto.setStateOfRegistration(org.getStateOfRegistration());
-        dto.setGstRegistered(org.getGstRegistered());
-        dto.setGstin(org.getGstin());
-        dto.setGstFilingFrequency(org.getGstFilingFrequency());
-        dto.setTanNumber(org.getTanNumber());
-        dto.setCin(org.getCin());
-        dto.setLlpin(org.getLlpin());
-        dto.setMsmeNumber(org.getMsmeNumber());
-        dto.setIecCode(org.getIecCode());
-        dto.setProfessionalTaxReg(org.getProfessionalTaxReg());
-        dto.setPrimaryActivity(org.getPrimaryActivity());
-        dto.setTargetMarket(org.getTargetMarket());
-        dto.setKeyProducts(org.getKeyProducts());
-        dto.setCurrentChallenges(org.getCurrentChallenges());
-        dto.setAccountingMethod(org.getAccountingMethod());
-        dto.setFinancialYearStartMonth(org.getFyStartMonth() != null ? String.valueOf(org.getFyStartMonth()) : null);
-        dto.setPreferredLanguage(org.getPreferredLanguage());
-        dto.setCurrency(org.getCurrency() != null ? org.getCurrency() : "INR");
+        if (src == null) {
+            return dto;
+        }
+        dto.setId(src.getId());
+        dto.setLegalName(src.getLegalName());
+        dto.setTradingName(src.getTradingName());
+        dto.setBusinessType(src.getBusinessType());
+        dto.setIndustry(src.getIndustry());
+        dto.setRegistrationDate(src.getRegistrationDate());
+        dto.setAnnualTurnoverRange(src.getAnnualTurnoverRange());
+        dto.setPrimaryEmail(src.getPrimaryEmail());
+        dto.setPrimaryPhone(src.getPrimaryPhone());
+        dto.setWebsite(src.getWebsite());
+        dto.setEmployeeCount(src.getEmployeeCount());
+        dto.setRegisteredAddress(src.getRegisteredAddress());
+        dto.setPincode(src.getPincode());
+        dto.setPanNumber(src.getPanNumber());
+        dto.setStateOfRegistration(src.getStateOfRegistration());
+        dto.setGstRegistered(src.getGstRegistered());
+        dto.setGstin(src.getGstin());
+        dto.setGstFilingFrequency(src.getGstFilingFrequency());
+        dto.setTanNumber(src.getTanNumber());
+        dto.setCin(src.getCin());
+        dto.setLlpin(src.getLlpin());
+        dto.setMsmeNumber(src.getMsmeNumber());
+        dto.setIecCode(src.getIecCode());
+        dto.setProfessionalTaxReg(src.getProfessionalTaxReg());
+        dto.setPrimaryActivity(src.getPrimaryActivity());
+        dto.setTargetMarket(src.getTargetMarket());
+        dto.setKeyProducts(src.getKeyProducts());
+        dto.setCurrentChallenges(src.getCurrentChallenges());
+        dto.setAccountingMethod(src.getAccountingMethod());
+        dto.setFinancialYearStartMonth(src.getFinancialYearStartMonth());
+        dto.setPreferredLanguage(src.getPreferredLanguage());
+        dto.setCurrency(src.getCurrency() != null ? src.getCurrency() : "INR");
         return dto;
     }
 
@@ -207,18 +217,19 @@ public class SettingsService {
         return dto;
     }
 
-    private SecuritySettingsDto toSecuritySettingsDto(BusinessOrganization org) {
+    private SecuritySettingsDto toSecuritySettingsDto(OrganizationEntity org) {
+        String teamActionCodeHash = organizationStore.getTeamActionCodeHash(org);
         SecuritySettingsDto dto = new SecuritySettingsDto();
         dto.setClerkManagedAuth(true);
-        dto.setTeamSecurityCodeConfigured(org.getTeamActionCodeHash() != null && !org.getTeamActionCodeHash().isBlank());
+        dto.setTeamSecurityCodeConfigured(teamActionCodeHash != null && !teamActionCodeHash.isBlank());
         dto.setDeleteRequiresTeamActionCode(true);
         return dto;
     }
 
-    private SettingsPermissionsDto toPermissionsDto(User user, BusinessOrganization org) {
+    private SettingsPermissionsDto toPermissionsDto(UserEntity user) {
         SettingsPermissionsDto dto = new SettingsPermissionsDto();
-        dto.setCanEditBusiness(user.getRole() == User.Role.OWNER);
-        dto.setCanDeleteAccount(user.getRole() == User.Role.OWNER);
+        dto.setCanEditBusiness(isOwner(user));
+        dto.setCanDeleteAccount(isOwner(user));
         return dto;
     }
 
@@ -257,44 +268,5 @@ public class SettingsService {
         orgDto.setPreferredLanguage(dto.getPreferredLanguage());
         orgDto.setCurrency(dto.getCurrency());
         return orgDto;
-    }
-
-    private void mergeBusinessOrganization(BusinessOrganization existing, BusinessSettingsDto dto) {
-        existing.setLegalName(dto.getLegalName());
-        existing.setTradingName(dto.getTradingName());
-        existing.setBusinessType(dto.getBusinessType());
-        existing.setIndustry(dto.getIndustry());
-        existing.setRegistrationDate(dto.getRegistrationDate());
-        existing.setAnnualTurnover(dto.getAnnualTurnoverRange());
-        existing.setPrimaryEmail(dto.getPrimaryEmail());
-        existing.setPrimaryPhone(dto.getPrimaryPhone());
-        existing.setWebsite(dto.getWebsite());
-        existing.setEmployeeCount(dto.getEmployeeCount());
-        existing.setRegisteredAddress(dto.getRegisteredAddress());
-        existing.setPincode(dto.getPincode());
-        existing.setPreferredLanguage(dto.getPreferredLanguage());
-        existing.setPrimaryActivity(dto.getPrimaryActivity());
-        existing.setTargetMarket(dto.getTargetMarket());
-        existing.setAccountingMethod(dto.getAccountingMethod());
-        existing.setKeyProducts(dto.getKeyProducts());
-        existing.setCurrentChallenges(dto.getCurrentChallenges());
-        existing.setPanNumber(dto.getPanNumber());
-        existing.setStateOfRegistration(dto.getStateOfRegistration());
-        existing.setGstRegistered(dto.getGstRegistered());
-        existing.setGstin(dto.getGstin());
-        existing.setGstFilingFrequency(dto.getGstFilingFrequency());
-        existing.setTanNumber(dto.getTanNumber());
-        existing.setCin(dto.getCin());
-        existing.setLlpin(dto.getLlpin());
-        existing.setMsmeNumber(dto.getMsmeNumber());
-        existing.setIecCode(dto.getIecCode());
-        existing.setProfessionalTaxReg(dto.getProfessionalTaxReg());
-        existing.setCurrency(dto.getCurrency() != null ? dto.getCurrency() : "INR");
-
-        if (dto.getFinancialYearStartMonth() != null && !dto.getFinancialYearStartMonth().isBlank()) {
-            existing.setFyStartMonth(Integer.valueOf(dto.getFinancialYearStartMonth()));
-        } else {
-            existing.setFyStartMonth(null);
-        }
     }
 }

@@ -30,6 +30,7 @@ public class InvoiceMapper {
         dto.setIssueDate(invoice.getIssueDate());
         dto.setDueDate(invoice.getDueDate());
         dto.setStatus(invoice.getStatus().name());
+        dto.setPaymentStatus(resolvePaymentStatus(invoice));
         dto.setSubtotal(invoice.getSubtotal());
         dto.setGstTotal(invoice.getGstTotal());
         dto.setTotalAmount(invoice.getTotalAmount());
@@ -50,6 +51,21 @@ public class InvoiceMapper {
                     .collect(Collectors.toList()));
         }
         return dto;
+    }
+
+    /**
+     * Derives payment state so clients do not have to guess from a possibly
+     * missing paymentDate (legacy migrated rows were marked PAID with no date).
+     */
+    private String resolvePaymentStatus(Invoice invoice) {
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            return "PAID";
+        }
+        BigDecimal amountPaid = invoice.getAmountPaid();
+        if (amountPaid != null && amountPaid.compareTo(BigDecimal.ZERO) > 0) {
+            return "PARTIAL";
+        }
+        return "UNPAID";
     }
 
     public Invoice toEntity(InvoiceDto dto) {

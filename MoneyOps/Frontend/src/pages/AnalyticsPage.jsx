@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import { InteractiveTrendCard } from "@/components/ui/trend-card";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { api } from "@/lib/api";
+import { parseAppDate } from "@/lib/dateTime";
+import { formatDate } from "@/lib/utils";
 import { useUser } from "@/contexts/AuthContext";
 
 const FALLBACK_DATA = {
@@ -38,9 +40,13 @@ const FALLBACK_DATA = {
     ],
 };
 
+function formatInr(value) {
+    return `₹${Number(value || 0).toLocaleString("en-IN")}`;
+}
+
 function monthKey(value) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return null;
+    const date = parseAppDate(value);
+    if (!date) return null;
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
@@ -67,6 +73,8 @@ export default function AnalyticsPage() {
     const [loading, setLoading] = useState(true);
     const [aiInsights, setAiInsights] = useState([]);
     const [aiLoading, setAiLoading] = useState(false);
+    const [aiError, setAiError] = useState("");
+    const [aiAttempt, setAiAttempt] = useState(0);
 
     useEffect(() => {
         if (user?.id) {
@@ -101,6 +109,27 @@ export default function AnalyticsPage() {
             const clients = clientsData?.data?.content || clientsData?.content || clientsData?.data || clientsData || [];
             const invoices = invoicesData?.data?.content || invoicesData?.content || invoicesData?.data || invoicesData || [];
             const transactions = transactionsData?.data?.content || transactionsData?.content || transactionsData?.data || transactionsData || [];
+
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const openInvoices = invoices
+                .filter((invoice) => !["PAID", "CANCELLED"].includes(String(invoice.status || "").toUpperCase()))
+                .map((invoice) => {
+                    const total = Number(invoice.totalAmount ?? invoice.amount ?? 0);
+                    const paid = Number(invoice.paidAmount ?? 0);
+                    const outstanding = Math.max(0, total - paid);
+                    const due = parseAppDate(invoice.dueDate);
+                    const status = String(invoice.status || "OPEN").toUpperCase();
+                    return {
+                        description: `${invoice.clientName || "Client"} - ${invoice.invoiceNumber || "Invoice"}`,
+                        status,
+                        outstanding,
+                        dueDate: due,
+                        isOverdue: status === "OVERDUE" || (due ? due < today : false),
+                    };
+                })
+                .filter((invoice) => invoice.outstanding > 0);
+            const overdueInvoices = openInvoices.filter((invoice) => invoice.isOverdue);
 
             const m = metrics?.data || metrics;
             const revenue = Number(m?.revenue || 0);
@@ -164,7 +193,14 @@ export default function AnalyticsPage() {
                 { metric: "Total Invoices", value: totalInvoices, target: 20, percentage: Math.min(100, Math.round((totalInvoices / 20) * 100)) },
             ];
 
-            setData({ kpis, revenueByCategory, monthlyTrends, clientMetrics });
+            setData({
+                kpis,
+                revenueByCategory,
+                monthlyTrends,
+                clientMetrics,
+                rawMetrics: { revenue, expenses, netProfit, collectionRate, totalClients, totalInvoices },
+                aiContext: { openInvoices, overdueInvoices },
+            });
         } catch (error) {
             console.error("Failed to load analytics:", error);
             toast.error("Failed to load analytics data");
@@ -174,33 +210,56 @@ export default function AnalyticsPage() {
         }
     };
 
-    // Fetch AI insights once after data loads
+    // Fetch AI insights whenever the analytics data changes or the user retries.
     useEffect(() => {
-        if (data && !aiInsights.length && !aiLoading) {
-            const revenue = Number(data.kpis?.[0]?.value?.replace(/[₹,]/g, "") || 0);
-            const netProfit = Number(data.kpis?.[1]?.value?.replace(/[₹,]/g, "") || 0);
-            const expenses = Number(data.kpis?.[2]?.value?.replace(/[₹,]/g, "") || 0);
-            const collectionRate = Number(data.kpis?.[0]?.change?.replace(/[^0-9.]/g, "") || 0);
-            const totalClients = Number(data.kpis?.[3]?.value || 0);
-            const totalInvoices = Number(data.kpis?.[3]?.change?.replace(/[^0-9]/g, "") || 0);
+        if (!data) return;
+        const raw = data.rawMetrics || {};
+        fetchAiInsights({
+            revenue: Number(raw.revenue || 0),
+            expenses: Number(raw.expenses || 0),
+            netProfit: Number(raw.netProfit || 0),
+            collectionRate: Number(raw.collectionRate || 0),
+            totalClients: Number(raw.totalClients || 0),
+            totalInvoices: Number(raw.totalInvoices || 0),
+            openInvoices: data.aiContext?.openInvoices || [],
+            overdueInvoices: data.aiContext?.overdueInvoices || [],
+        });
+    }, [data, aiAttempt]);
 
-            // We need invoices data - fetch it or use a simpler approach
-            fetchAiInsights(revenue, expenses, netProfit, collectionRate, totalClients, totalInvoices, [], []);
-        }
-    }, [data]);
+    const retryAiInsights = () => {
+        setAiError("");
+        setAiInsights([]);
+        setAiAttempt((attempt) => attempt + 1);
+    };
 
-    const fetchAiInsights = async (revenue, expenses, netProfit, collectionRate, totalClients, totalInvoices, invoices, clients) => {
-        if (aiLoading) return;
+    const fetchAiInsights = async ({
+        revenue,
+        expenses,
+        netProfit,
+        collectionRate,
+        totalClients,
+        totalInvoices,
+        openInvoices,
+        overdueInvoices,
+    }) => {
         setAiLoading(true);
+        setAiError("");
+        setAiInsights([]);
         try {
-            const prompt = `Analyze this business financial data and provide 3-4 specific, actionable insights as JSON:
-Revenue: ₹${revenue.toLocaleString()}
-Expenses: ₹${expenses.toLocaleString()}
-Net Profit: ₹${netProfit.toLocaleString()}
+            const overdueTotal = overdueInvoices.reduce((sum, invoice) => sum + invoice.outstanding, 0);
+            const invoiceLines = openInvoices.slice(0, 8).map((invoice) => {
+                const dueLabel = invoice.dueDate ? formatDate(invoice.dueDate) : "No due date";
+                return `${invoice.description}: ${formatInr(invoice.outstanding)}, due ${dueLabel}${invoice.isOverdue ? " (overdue)" : ""}`;
+            });
+            const prompt = `Analyze this business financial data (all-time totals) and provide 3-4 specific, actionable insights as JSON:
+Revenue: ${formatInr(revenue)}
+Expenses: ${formatInr(expenses)}
+Net Profit: ${formatInr(netProfit)}
 Collection Rate: ${collectionRate.toFixed(1)}%
 Active Clients: ${totalClients}
 Total Invoices: ${totalInvoices}
-Overdue: ${invoices.filter(i => i.status === "OVERDUE").length}
+Overdue invoices: ${overdueInvoices.length}${overdueInvoices.length > 0 ? ` (${formatInr(overdueTotal)})` : ""}
+Open invoices: ${invoiceLines.length > 0 ? invoiceLines.join("; ") : "None"}
 
 Return JSON array: [{type: "warning|opportunity|success", title: "...", message: "...", action: "...", priority: "high|medium|low"}]`;
 
@@ -211,16 +270,50 @@ Return JSON array: [{type: "warning|opportunity|success", title: "...", message:
                 session_id: `dashboard-${Date.now()}`,
                 context: { channel: "dashboard", agent_type: "finance" },
             });
-            if (response.message) {
-                try {
-                    const insights = JSON.parse(response.message);
-                    setAiInsights(Array.isArray(insights) ? insights : []);
-                } catch {
-                    setAiInsights([{ type: "opportunity", title: "AI Analysis", message: response.message, priority: "medium" }]);
-                }
+
+            const payload = response?.data ?? response;
+            const message = payload?.message;
+
+            if (!message || !String(message).trim()) {
+                setAiError("AI did not return any insights for this data.");
+                return;
             }
+
+            const rawMessage = String(message).trim();
+            const jsonText = rawMessage
+                .replace(/^```(?:json)?\s*/i, "")
+                .replace(/\s*```$/, "")
+                .trim();
+
+            let parsed = null;
+            try {
+                parsed = JSON.parse(jsonText);
+            } catch {
+                parsed = null;
+            }
+
+            if (Array.isArray(parsed)) {
+                if (parsed.length > 0) {
+                    setAiInsights(parsed);
+                } else {
+                    setAiError("AI returned no actionable insights.");
+                }
+                return;
+            }
+
+            if (parsed && Array.isArray(parsed.insights)) {
+                if (parsed.insights.length > 0) {
+                    setAiInsights(parsed.insights);
+                } else {
+                    setAiError("AI returned no actionable insights.");
+                }
+                return;
+            }
+
+            setAiInsights([{ type: "opportunity", title: "AI Analysis", message: rawMessage, priority: "medium" }]);
         } catch (err) {
             console.error("AI insights fetch failed:", err);
+            setAiError(err?.message ? `Could not load AI insights: ${err.message}` : "Could not load AI insights.");
         } finally {
             setAiLoading(false);
         }
@@ -259,6 +352,11 @@ Return JSON array: [{type: "warning|opportunity|success", title: "...", message:
                         <RefreshCw className="h-4 w-4" /> Refresh
                     </button>
                 </div>
+            </div>
+
+            <div>
+                <h2 className="mo-h2">Key Metrics</h2>
+                <p className="mo-text-secondary text-sm">All-time totals across all invoices and transactions</p>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -382,12 +480,12 @@ Return JSON array: [{type: "warning|opportunity|success", title: "...", message:
                         </div>
                     )}
                 </div>
-                {aiInsights.length === 0 && !aiLoading ? (
+                {aiLoading ? (
                     <div className="p-4 bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl text-center">
-                        <Lightbulb className="h-8 w-8 text-[#A0A0A0] mx-auto mb-2" />
+                        <RefreshCw className="h-8 w-8 animate-spin text-[#4CBB17] mx-auto mb-2" />
                         <p className="text-sm text-[#A0A0A0]">AI is analyzing your financial data...</p>
                     </div>
-                ) : (
+                ) : aiInsights.length > 0 ? (
                     <div className="space-y-3">
                         {aiInsights.map((insight, idx) => (
                             <div
@@ -434,6 +532,14 @@ Return JSON array: [{type: "warning|opportunity|success", title: "...", message:
                                 </div>
                             </div>
                         ))}
+                    </div>
+                ) : (
+                    <div className="p-4 bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl text-center">
+                        <Lightbulb className="h-8 w-8 text-[#A0A0A0] mx-auto mb-2" />
+                        <p className="text-sm text-[#A0A0A0]">{aiError || "No AI insights are available for this data yet."}</p>
+                        <button onClick={retryAiInsights} className="mo-btn-secondary mt-3 inline-flex items-center gap-2">
+                            <RefreshCw className="h-4 w-4" /> Retry analysis
+                        </button>
                     </div>
                 )}
             </div>

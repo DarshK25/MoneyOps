@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { TrendingUp, TrendingDown, AlertTriangle, Calendar, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { parseAppDate } from "@/lib/dateTime";
+import { formatDate } from "@/lib/utils";
 import { useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 
@@ -16,23 +18,25 @@ function formatInr(value) {
     return `₹${Number(value || 0).toLocaleString("en-IN")}`;
 }
 
-function toIsoDate(value) {
-    return String(value || "").slice(0, 10);
-}
-
-function toMonthKey(value) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return null;
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function daysUntil(value) {
-    if (!value) return null;
-    const target = new Date(value);
-    const today = new Date();
-    target.setHours(0, 0, 0, 0);
-    today.setHours(0, 0, 0, 0);
-    return Math.round((target - today) / 86400000);
+    const target = parseAppDate(value);
+    if (!target) return null;
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+    return Math.round((startTarget - startToday) / 86400000);
+}
+
+function dueDateLabel(value) {
+    const parsed = parseAppDate(value);
+    return parsed ? formatDate(parsed) : "No due date";
+}
+
+function compareDueDates(a, b) {
+    if (a.delta === null && b.delta === null) return 0;
+    if (a.delta === null) return 1;
+    if (b.delta === null) return -1;
+    return a.delta - b.delta;
 }
 
 export default function CashflowPage() {
@@ -43,6 +47,7 @@ export default function CashflowPage() {
         invoices: [],
         transactions: [],
         metrics: {},
+        backendForecast: [],
     });
 
     useEffect(() => {
@@ -54,98 +59,98 @@ export default function CashflowPage() {
     async function fetchCashFlow() {
         setLoading(true);
         try {
-            const [invoicesData, transactionsData, metricsData] = await Promise.all([
+            const [invoicesData, transactionsData, metricsData, forecastResponse] = await Promise.all([
                 api.get("/api/invoices").catch(() => ({ content: [], data: [] })),
                 api.get("/api/transactions").catch(() => ({ content: [], transactions: [] })),
                 api.get("/api/finance-intelligence/metrics", { businessId: 1 }).catch(() => ({})),
+                api.get("/api/cashflow/forecast", { months: 3 }).catch(() => null),
             ]);
+
+            const forecastPayload = forecastResponse?.data ?? forecastResponse;
 
             setCashFlowData({
                 invoices: Array.isArray(invoicesData) ? invoicesData : invoicesData?.data?.content || invoicesData?.content || invoicesData?.data || [],
                 transactions: Array.isArray(transactionsData) ? transactionsData : transactionsData?.data?.content || transactionsData?.content || transactionsData?.transactions || [],
                 metrics: metricsData?.data || metricsData || {},
+                backendForecast: Array.isArray(forecastPayload?.forecast) ? forecastPayload.forecast : [],
             });
         } finally {
             setLoading(false);
         }
     }
 
-    const { forecastData, upcomingPayments, expectedIncome, insights } = useMemo(() => {
+    const {
+        forecastData,
+        monthlyForecast,
+        upcomingPayments,
+        expectedIncome,
+        insights,
+        hasFutureInvoices,
+        hasScheduledExpenses,
+    } = useMemo(() => {
         const invoices = cashFlowData.invoices || [];
         const transactions = cashFlowData.transactions || [];
         const metrics = cashFlowData.metrics || {};
-        const now = new Date();
-        const todayIso = now.toISOString().slice(0, 10);
 
         const openInvoices = invoices
             .filter((invoice) => !["PAID", "CANCELLED"].includes(String(invoice.status || "").toUpperCase()))
-            .map((invoice) => {
-                const total = Number(invoice.totalAmount || 0);
-                const paid = Number(invoice.paidAmount || 0);
-                const outstanding = Math.max(0, total - paid);
+            .map((invoice, index) => {
+                const total = Number(invoice.totalAmount ?? invoice.amount ?? 0);
+                const paid = Number(invoice.paidAmount ?? 0);
+                const balanceDue = invoice.balanceDue != null ? Number(invoice.balanceDue) : Math.max(0, total - paid);
+                const delta = daysUntil(invoice.dueDate);
+                const status = String(invoice.status || "OPEN").toUpperCase();
                 return {
-                    id: invoice.id,
+                    id: invoice.id ?? `invoice-${index}`,
                     description: `${invoice.clientName || "Client"} - ${invoice.invoiceNumber || "Invoice"}`,
-                    amount: outstanding,
-                    dueDate: toIsoDate(invoice.dueDate),
-                    priority: (daysUntil(invoice.dueDate) ?? 0) < 0 ? "high" : (daysUntil(invoice.dueDate) ?? 0) <= 7 ? "medium" : "low",
+                    amount: Math.max(0, balanceDue),
+                    dueDate: parseAppDate(invoice.dueDate),
+                    dueLabel: dueDateLabel(invoice.dueDate),
+                    delta,
+                    status,
+                    isOverdue: status === "OVERDUE" || (delta !== null && delta < 0),
                 };
             })
-            .sort((a, b) => new Date(a.dueDate || now).getTime() - new Date(b.dueDate || now).getTime());
+            .filter((invoice) => invoice.amount > 0)
+            .sort(compareDueDates);
 
-        const historicalExpenseTransactions = transactions
+        const overdueInvoices = openInvoices.filter((invoice) => invoice.isOverdue);
+        const futureInvoices = openInvoices.filter((invoice) => invoice.delta !== null && invoice.delta >= 0 && !invoice.isOverdue);
+        const undatedInvoices = openInvoices.filter((invoice) => invoice.delta === null && !invoice.isOverdue);
+
+        const expenseTransactions = transactions
             .filter((txn) => String(txn.type || "").toUpperCase() === "EXPENSE")
-            .filter((txn) => {
-                const rawDate = txn.transactionDate || txn.date || txn.createdAt;
-                if (!rawDate) return false;
-                const parsed = new Date(rawDate);
-                return !Number.isNaN(parsed.getTime());
+            .map((txn, index) => {
+                const parsedDate = parseAppDate(txn.transactionDate || txn.date || txn.createdAt);
+                const delta = daysUntil(parsedDate);
+                return {
+                    id: txn.id ?? `expense-${index}`,
+                    description: txn.description || txn.vendorName || "Expense",
+                    amount: Math.abs(Number(txn.amount || 0)),
+                    dueDate: parsedDate,
+                    dueLabel: parsedDate ? formatDate(parsedDate) : "No date",
+                    delta,
+                };
             })
+            .filter((txn) => txn.amount > 0);
+
+        const scheduledExpenses = expenseTransactions
+            .filter((txn) => txn.delta !== null && txn.delta >= 0)
+            .sort((a, b) => a.delta - b.delta)
             .map((txn) => ({
-                id: txn.id,
-                description: txn.description || txn.vendorName || "Expense",
-                amount: Math.abs(Number(txn.amount || 0)),
-                dueDate: toIsoDate(txn.transactionDate || txn.date || txn.createdAt),
-                priority: "medium",
-            }))
-            .sort((a, b) => new Date(b.dueDate || now).getTime() - new Date(a.dueDate || now).getTime());
+                ...txn,
+                priority: txn.delta <= 7 ? "medium" : "low",
+            }));
 
-        const futureDatedExpenses = historicalExpenseTransactions
-            .filter((txn) => (txn.dueDate || "") >= todayIso)
-            .slice(0, 5);
-
-        const recentExpenseTransactions = historicalExpenseTransactions.slice(0, 5);
-        const upcomingExpenseTransactions = futureDatedExpenses.length > 0
-            ? futureDatedExpenses
-            : recentExpenseTransactions;
-
-        const inflowCandidates = openInvoices.slice(0, 5);
-        const expenseMonths = historicalExpenseTransactions.reduce((acc, txn) => {
-            const key = toMonthKey(txn.dueDate);
-            if (!key) return acc;
-            acc[key] = (acc[key] || 0) + txn.amount;
-            return acc;
-        }, {});
-        const monthlyExpenseTotals = Object.values(expenseMonths);
-        const averageMonthlyExpense = monthlyExpenseTotals.length > 0
-            ? monthlyExpenseTotals.reduce((sum, amount) => sum + amount, 0) / monthlyExpenseTotals.length
-            : Number(metrics.expenses || 0);
-        const dailyExpenseRunRate = averageMonthlyExpense > 0 ? averageMonthlyExpense / 30 : 0;
+        const upcomingPayments = scheduledExpenses.slice(0, 5);
 
         const derivedForecast = FORECAST_WINDOWS.map((days) => {
-            const inflow = openInvoices
-                .filter((invoice) => {
-                    const delta = daysUntil(invoice.dueDate);
-                    return delta !== null && delta <= days;
-                })
+            const inflow = futureInvoices
+                .filter((invoice) => invoice.delta <= days)
                 .reduce((sum, invoice) => sum + invoice.amount, 0);
-            const scheduledOutflow = upcomingExpenseTransactions
-                .filter((txn) => {
-                    const delta = daysUntil(txn.dueDate);
-                    return delta !== null && delta >= 0 && delta <= days;
-                })
+            const outflow = scheduledExpenses
+                .filter((txn) => txn.delta <= days)
                 .reduce((sum, txn) => sum + txn.amount, 0);
-            const outflow = Math.round(Math.max(scheduledOutflow, dailyExpenseRunRate * days));
             return {
                 period: `Next ${days} days`,
                 inflow,
@@ -155,53 +160,109 @@ export default function CashflowPage() {
             };
         });
 
-        const derivedInsights = [];
-        const overdueAmount = Number(metrics.overdueAmount || 0);
-        const overdueCount = Number(metrics.overdueCount || 0);
-        const revenue = Number(metrics.revenue || 0);
-        const expenseRatio = revenue > 0 ? averageMonthlyExpense / revenue : 0;
+        const monthlyForecast = (cashFlowData.backendForecast || []).map((month) => {
+            const income = Number(month.predictedIncome || 0);
+            const expense = Number(month.predictedExpense || 0);
+            return {
+                month: month.month || "Projected month",
+                income,
+                expense,
+                net: income - expense,
+                confidence: Number(month.confidence || 0),
+            };
+        });
 
-        if (overdueCount > 0) {
+        const expectedIncome = openInvoices.slice(0, 5);
+
+        const transactionIncome = transactions
+            .filter((txn) => String(txn.type || "").toUpperCase() === "INCOME")
+            .reduce((sum, txn) => sum + Math.abs(Number(txn.amount || 0)), 0);
+        const transactionExpenses = transactions
+            .filter((txn) => String(txn.type || "").toUpperCase() === "EXPENSE")
+            .reduce((sum, txn) => sum + Math.abs(Number(txn.amount || 0)), 0);
+        const revenue = Number(metrics.revenue ?? transactionIncome ?? 0);
+        const totalExpenses = Number(metrics.expenses ?? transactionExpenses ?? 0);
+        const expenseRatio = revenue > 0 ? totalExpenses / revenue : null;
+
+        const derivedInsights = [];
+        const overdueAmount = overdueInvoices.reduce((sum, invoice) => sum + invoice.amount, 0);
+
+        if (overdueInvoices.length > 0) {
             derivedInsights.push({
                 border: "#CD1C1840",
                 bg: "#CD1C1810",
                 title: "Collection Risk",
                 titleColor: "#CD1C18",
-                body: `${overdueCount} overdue invoice${overdueCount > 1 ? "s are" : " is"} tying up ${formatInr(overdueAmount)}. Collection speed is your biggest cashflow lever right now.`,
+                body: `${overdueInvoices.length} overdue invoice${overdueInvoices.length > 1 ? "s are" : " is"} tying up ${formatInr(overdueAmount)}. These are excluded from the forecast windows until collected.`,
             });
         }
-        if (expenseRatio > 0.5) {
+
+        if (expenseRatio !== null) {
+            if (expenseRatio > 0.5) {
+                derivedInsights.push({
+                    border: "#FFB30040",
+                    bg: "#FFB30010",
+                    title: "Expense Watch",
+                    titleColor: "#FFB300",
+                    body: `All-time operating expenses are ${Math.round(expenseRatio * 100)}% of revenue. Review large recurring outflows before they compress liquidity.`,
+                });
+            } else {
+                derivedInsights.push({
+                    border: "#4CBB1740",
+                    bg: "#4CBB1710",
+                    title: "Healthy Margin",
+                    titleColor: "#4CBB17",
+                    body: `All-time expense load is only ${Math.round(expenseRatio * 100)}% of revenue. That leaves room to fund growth without immediate cash stress.`,
+                });
+            }
+        } else {
             derivedInsights.push({
-                border: "#FFB30040",
-                bg: "#FFB30010",
-                title: "Expense Watch",
-                titleColor: "#FFB300",
-                body: `Operating expenses are ${Math.round(expenseRatio * 100)}% of revenue. Review large recurring outflows before they compress liquidity.`,
+                border: "#A0A0A040",
+                bg: "#A0A0A010",
+                title: "Revenue Data Needed",
+                titleColor: "#A0A0A0",
+                body: "No revenue has been recorded yet, so an expense-to-revenue ratio cannot be calculated.",
+            });
+        }
+
+        if (undatedInvoices.length > 0) {
+            const undatedAmount = undatedInvoices.reduce((sum, invoice) => sum + invoice.amount, 0);
+            derivedInsights.push({
+                border: "#60A5FA40",
+                bg: "#60A5FA10",
+                title: "Undated Receivables",
+                titleColor: "#60A5FA",
+                body: `${undatedInvoices.length} open invoice${undatedInvoices.length > 1 ? "s" : ""} worth ${formatInr(undatedAmount)} have no due date, so they are excluded from the dated forecast windows.`,
+            });
+        }
+
+        if (futureInvoices.length > 0) {
+            const nextInvoice = futureInvoices[0];
+            derivedInsights.push({
+                border: "#60A5FA40",
+                bg: "#60A5FA10",
+                title: "Signal",
+                titleColor: "#60A5FA",
+                body: `Expected collections are led by ${nextInvoice.description} at ${formatInr(nextInvoice.amount)}, due ${nextInvoice.dueLabel}. Prioritize that follow-up first.`,
             });
         } else {
             derivedInsights.push({
-                border: "#4CBB1740",
-                bg: "#4CBB1710",
-                title: "Healthy Margin",
-                titleColor: "#4CBB17",
-                body: `Expense load is only ${Math.round(expenseRatio * 100)}% of revenue. That leaves room to fund growth without immediate cash stress.`,
+                border: "#60A5FA40",
+                bg: "#60A5FA10",
+                title: "Signal",
+                titleColor: "#60A5FA",
+                body: "No future-dated open invoices are available, so window inflows remain at ₹0 until invoices with due dates are added.",
             });
         }
-        derivedInsights.push({
-            border: "#60A5FA40",
-            bg: "#60A5FA10",
-            title: "Signal",
-            titleColor: "#60A5FA",
-            body: inflowCandidates.length
-                ? `Expected collections are led by ${inflowCandidates[0].description} at ${formatInr(inflowCandidates[0].amount)}. Prioritize that follow-up first.`
-                : "No open invoices are available to project near-term inflows yet.",
-        });
 
         return {
             forecastData: derivedForecast,
-            upcomingPayments: upcomingExpenseTransactions,
-            expectedIncome: inflowCandidates,
+            monthlyForecast,
+            upcomingPayments,
+            expectedIncome,
             insights: derivedInsights,
+            hasFutureInvoices: futureInvoices.length > 0,
+            hasScheduledExpenses: scheduledExpenses.length > 0,
         };
     }, [cashFlowData]);
 
@@ -261,6 +322,54 @@ export default function CashflowPage() {
                 ))}
             </div>
 
+            {(!hasFutureInvoices || !hasScheduledExpenses) && (
+                <p className="text-xs text-[#A0A0A0] -mt-2">
+                    {!hasFutureInvoices ? "No future-dated open invoices; inflow uses dated records only. " : ""}
+                    {!hasScheduledExpenses ? "No future-dated expenses are scheduled; outflow is ₹0." : ""}
+                </p>
+            )}
+
+            {/* ── Backend Monthly Forecast ───────────────────────────────────── */}
+            {monthlyForecast.length > 0 && (
+                <div className="mo-card">
+                    <div className="flex items-center gap-2 mb-4">
+                        <Calendar className="h-5 w-5 text-[#60A5FA]" />
+                        <div>
+                            <h2 className="mo-h2">Monthly Forecast</h2>
+                            <p className="mo-text-secondary">Projected from your invoices and recorded expenses</p>
+                        </div>
+                    </div>
+                    <div className="grid gap-4 md:grid-cols-3">
+                        {monthlyForecast.map((month) => (
+                            <div key={month.month} className="p-4 rounded-xl border border-[#2A2A2A] bg-[#111111]">
+                                <div className="flex items-center justify-between mb-2">
+                                    <span className="text-sm font-semibold text-white">{month.month}</span>
+                                    <span className="text-[10px] uppercase tracking-wide text-[#A0A0A0]">
+                                        {month.confidence > 0 ? `${Math.round(month.confidence * 100)}% confidence` : "Model estimate"}
+                                    </span>
+                                </div>
+                                <div className="space-y-1 text-sm">
+                                    <div className="flex justify-between">
+                                        <span className="text-[#A0A0A0]">Income</span>
+                                        <span className="font-medium text-[#4CBB17]">{formatInr(month.income)}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-[#A0A0A0]">Expense</span>
+                                        <span className="font-medium text-[#CD1C18]">{formatInr(month.expense)}</span>
+                                    </div>
+                                    <div className="flex justify-between font-bold border-t border-[#2A2A2A] pt-2 mt-2">
+                                        <span className="text-white">Net</span>
+                                        <span style={{ color: month.net >= 0 ? "#4CBB17" : "#CD1C18" }}>
+                                            {formatInr(month.net)}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
             {/* ── Payments & Income ──────────────────────────────────────────── */}
             <div className="grid gap-6 md:grid-cols-2">
                 {/* Upcoming Payments */}
@@ -274,7 +383,7 @@ export default function CashflowPage() {
                     </div>
                     <div className="space-y-2">
                         {upcomingPayments.length === 0 && (
-                            <p className="text-sm text-[#A0A0A0]">No recent expense transactions found.</p>
+                            <p className="text-sm text-[#A0A0A0]">No upcoming payments with scheduled dates. Past expenses are not shown here.</p>
                         )}
                         {upcomingPayments.map((payment) => (
                             <div
@@ -283,7 +392,7 @@ export default function CashflowPage() {
                             >
                                 <div className="flex-1 min-w-0 mr-3">
                                     <p className="font-medium text-white text-sm truncate">{payment.description}</p>
-                                    <p className="text-xs text-[#A0A0A0] mt-0.5">Date: {payment.dueDate || "Not set"}</p>
+                                    <p className="text-xs text-[#A0A0A0] mt-0.5">Date: {payment.dueLabel}</p>
                                 </div>
                                 <div className="flex items-center gap-2 flex-shrink-0">
                                     <span className={`text-xs px-2 py-0.5 rounded-md font-medium border ${PRIORITY_BADGE[payment.priority]}`}>
@@ -309,7 +418,7 @@ export default function CashflowPage() {
                     </div>
                     <div className="space-y-2">
                         {expectedIncome.length === 0 && (
-                            <p className="text-sm text-[#A0A0A0]">No unpaid invoices available for near-term inflow projection.</p>
+                            <p className="text-sm text-[#A0A0A0]">No open invoices found, so there are no expected receipts to show.</p>
                         )}
                         {expectedIncome.map((income) => (
                             <div
@@ -318,7 +427,9 @@ export default function CashflowPage() {
                             >
                                 <div className="flex-1 min-w-0 mr-3">
                                     <p className="font-medium text-white text-sm truncate">{income.description}</p>
-                                    <p className="text-xs text-[#A0A0A0] mt-0.5">Expected: {income.dueDate || "Not set"}</p>
+                                    <p className="text-xs text-[#A0A0A0] mt-0.5">
+                                        Expected: {income.dueLabel}{income.isOverdue ? " (overdue)" : ""}
+                                    </p>
                                 </div>
                                 <span className="font-bold text-[#4CBB17] text-sm flex-shrink-0">
                                     {formatInr(income.amount)}

@@ -169,7 +169,7 @@ public class InvoiceControllerTest {
         InvoiceDto dto2 = new InvoiceDto();
         dto2.setInvoiceNumber("INV-002");
 
-        when(invoiceService.searchInvoices(eq(orgId), nullable(String.class), nullable(String.class), nullable(String.class), anyInt(), anyInt()))
+        when(invoiceService.searchInvoices(eq(orgId), nullable(String.class), nullable(String.class), nullable(String.class), nullable(String.class), anyInt(), anyInt()))
                 .thenReturn(new PageImpl<>(Arrays.asList(dto1, dto2), PageRequest.of(0, 20), 2));
 
         mockMvc.perform(get("/api/invoices"))

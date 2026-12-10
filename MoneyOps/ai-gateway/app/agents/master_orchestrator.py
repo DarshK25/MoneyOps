@@ -231,6 +231,15 @@ class MasterOrchestrator:
         start_time = time.time()
         errors: List[str] = []
 
+        if conversation_history is None:
+            conversation_history = context.get("conversation_history")
+        if not isinstance(conversation_history, list):
+            conversation_history = []
+
+        context_snapshot = context.get("business_snapshot")
+        if not isinstance(context_snapshot, dict):
+            context_snapshot = {}
+
         # Tenant scope for downstream consumers (semantic cache, audit, RAG)
         set_org_id(context.get("org_id", ""))
 
@@ -295,6 +304,7 @@ class MasterOrchestrator:
                 thread_id=context.get("session_id", "default"),
                 session_id=context.get("session_id", "default"),
                 conversation_history=conversation_history or [],
+                context_snapshot=context_snapshot,
             )
 
             all_agent_outputs = {}
@@ -396,6 +406,7 @@ class MasterOrchestrator:
                     session_id=state.session_id,
                     trace_id=state.trace_id,
                     conversation_history=state.conversation_history,
+                    context_snapshot=state.context_snapshot,
                 )
                 retry_started = time.time()
                 try:
@@ -483,7 +494,10 @@ class MasterOrchestrator:
                 "cross_agent_data": cross_agent_data,
                 "agents_involved": agents_run,
                 "delegation_chain": [r.value for r in execution_plan],
+                "iterations": state.iteration,
                 "execution_time_ms": int((time.time() - start_time) * 1000),
+                "trace_id": contract.task_id,
+                "reasoning": getattr(classification, "reasoning", None),
                 "errors": errors + state.errors,
             }
 

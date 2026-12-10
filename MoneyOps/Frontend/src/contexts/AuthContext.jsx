@@ -89,6 +89,24 @@ export function AuthProvider({ children }) {
     return authClient.getToken();
   };
 
+  const applySession = (session) => {
+    if (!session?.token || !session?.userId) {
+      return { success: false, error: "The server returned an incomplete session." };
+    }
+    const formattedUser = {
+      id: session.userId,
+      email: session.email,
+      fullName: session.name || session.fullName,
+      firstName: session.firstName || session.name?.split(' ')[0],
+      orgId: session.orgId || null,
+      primaryEmailAddress: { emailAddress: session.email }
+    };
+    authClient.setAuth(formattedUser, session.token);
+    setUser(formattedUser);
+    setIsSignedIn(true);
+    return { success: true, user: formattedUser };
+  };
+
   const setToken = async (token) => {
     try {
       localStorage.setItem('moneyops_auth_token', token);
@@ -125,7 +143,8 @@ export function AuthProvider({ children }) {
         signOut,
         refreshUser,
         getToken,
-        setToken
+        setToken,
+        applySession
       }}
     >
       {children}
@@ -142,7 +161,11 @@ export function useUser() {
   return {
     user: context.user,
     isLoaded: context.isLoaded,
-    isSignedIn: context.isSignedIn
+    isSignedIn: context.isSignedIn,
+    refreshUser: context.refreshUser,
+    applySession: context.applySession,
+    getToken: context.getToken,
+    setToken: context.setToken
   };
 }
 

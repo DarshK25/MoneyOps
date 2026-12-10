@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useUser } from "@/contexts/AuthContext";
+import { authClient } from "@/lib/auth";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { formatDate, parseDate } from "@/lib/utils";
 
@@ -43,30 +43,43 @@ const STATUS_BADGE_CLASS = (status) => {
         sent: "inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-[#60A5FA20] text-[#60A5FA] border border-[#60A5FA40]",
         overdue: "inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-[#CD1C1820] text-[#CD1C18] border border-[#CD1C1840]",
         draft: "inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-[#A0A0A020] text-[#A0A0A0] border border-[#A0A0A040]",
+        cancelled: "inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-[#A0A0A020] text-[#A0A0A0] border border-[#A0A0A040]",
     };
     return map[s] ?? map.draft;
 };
 
-const TABS = ["all", "draft", "sent", "paid", "overdue"];
+const TABS = ["all", "draft", "sent", "paid", "overdue", "cancelled"];
 
 export default function InvoicesPage() {
-    const { user } = useUser();
     const { userId: internalUserId, orgId: internalOrgId } = useOnboardingStatus();
     const navigate = useNavigate();
     const [invoices, setInvoices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [actionLoading, setActionLoading] = useState(null);
     const [page, setPage] = useState(0);
     const [totalPages, setTotalPages] = useState(1);
+    const [totalElements, setTotalElements] = useState(0);
+    const [summary, setSummary] = useState(null);
     const pageSize = 20;
+
+    // Debounce the search box so typing does not fire a request per keystroke.
+    useEffect(() => {
+        const handle = setTimeout(() => {
+            setDebouncedSearch(searchQuery.trim());
+            setPage(0);
+        }, 350);
+        return () => clearTimeout(handle);
+    }, [searchQuery]);
 
     useEffect(() => {
         if (internalUserId && internalOrgId) {
             fetchInvoices();
+            fetchSummary();
         }
-    }, [internalUserId, internalOrgId, activeTab, page, searchQuery]);
+    }, [internalUserId, internalOrgId, activeTab, page, debouncedSearch]);
 
     const fetchInvoices = useCallback(async () => {
         try {
@@ -76,20 +89,36 @@ export default function InvoicesPage() {
                 size: pageSize.toString(),
             });
             if (activeTab !== "all") params.append("status", activeTab.toUpperCase());
-            if (searchQuery) params.append("search", searchQuery);
+            if (debouncedSearch) params.append("search", debouncedSearch);
 
             const data = await api.get(`/api/invoices?${params.toString()}`);
             const content = data?.data?.content || data?.content || data || [];
             setInvoices(Array.isArray(content) ? content : []);
             setTotalPages(data?.data?.totalPages || data?.totalPages || 1);
+            setTotalElements(data?.data?.totalElements ?? data?.totalElements ?? 0);
         } catch {
             toast.error("Failed to load invoices");
             setInvoices([]);
             setTotalPages(1);
+            setTotalElements(0);
         } finally {
             setLoading(false);
         }
-    }, [activeTab, page, searchQuery]);
+    }, [activeTab, page, debouncedSearch]);
+
+    const fetchSummary = useCallback(async () => {
+        try {
+            const response = await api.get("/api/invoices/summary");
+            setSummary(response?.data ?? response ?? null);
+        } catch {
+            setSummary(null);
+        }
+    }, []);
+
+    const handleRefresh = () => {
+        fetchInvoices();
+        fetchSummary();
+    };
 
     const handleViewInvoice = (invoice) => {
         const id = invoice.id || invoice._id;
@@ -105,6 +134,7 @@ export default function InvoicesPage() {
             await api.delete(`/api/invoices/${id}`);
             toast.success("Invoice deleted");
             fetchInvoices();
+            fetchSummary();
         } catch (error) {
             toast.error(error.message);
         } finally {
@@ -130,6 +160,7 @@ export default function InvoicesPage() {
                 ? `Invoice re-sent to ${invoice.clientEmail}`
                 : `Invoice emailed to ${invoice.clientEmail}`);
             fetchInvoices();
+            fetchSummary();
         } catch (error) {
             toast.error(error?.message || "Failed to send invoice");
         } finally {
@@ -146,8 +177,9 @@ export default function InvoicesPage() {
         const id = invoice.id || invoice._id;
         setActionLoading(id);
         try {
-            toast.info("Generating PDF…");
-            const token = await getToken();
+            toast.info("Preparing your PDF...");
+            const token = authClient.getToken();
+            if (!token) throw new Error("Your session expired. Please sign in again.");
             const res = await fetch(`/api/invoices/${id}/download`, {
                 headers: {
                     "Authorization": `Bearer ${token}`,
@@ -155,7 +187,7 @@ export default function InvoicesPage() {
                     "X-Org-Id": internalOrgId
                 }
             });
-            if (!res.ok) throw new Error("Failed to generate PDF");
+            if (!res.ok) throw new Error("We couldn't generate that PDF. Please try again.");
             const blob = await res.blob();
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement("a");
@@ -173,25 +205,44 @@ export default function InvoicesPage() {
         }
     };
 
+    // Org-wide aggregates come from the backend summary endpoint, never from the
+    // current page (which only holds up to `pageSize` invoices).
     const stats = {
-        total: invoices.length,
-        paid: invoices.filter((inv) => inv.status?.toLowerCase() === "paid").length,
-        pending: invoices.filter((inv) => ["sent", "draft"].includes(inv.status?.toLowerCase())).length,
-        overdue: invoices.filter((inv) => inv.status?.toLowerCase() === "overdue").length,
-        paidAmount: invoices
-            .filter((inv) => inv.status?.toLowerCase() === "paid")
-            .reduce((sum, inv) => sum + (inv.totalAmount || 0), 0),
+        total: summary?.total ?? totalElements,
+        paid: summary?.paid ?? 0,
+        pending: summary?.pending ?? 0,
+        overdue: summary?.overdue ?? 0,
+        paidAmount: Number(summary?.paidAmount ?? 0),
     };
 
-    const filteredInvoices = invoices.filter((invoice) => {
-        const statusMatch = activeTab === "all" || invoice.status?.toLowerCase() === activeTab;
-        const searchMatch =
-            !searchQuery ||
-            invoice.invoiceNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            invoice.clientName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            invoice.notes?.toLowerCase().includes(searchQuery.toLowerCase());
-        return statusMatch && searchMatch;
-    });
+    const getPaymentLabel = (invoice) => {
+        const paymentStatus = invoice.paymentStatus?.toUpperCase();
+        if (paymentStatus === "PAID") {
+            return invoice.paymentDate ? formatDate(invoice.paymentDate) : "Paid";
+        }
+        if (paymentStatus === "PARTIAL") {
+            const amount = Number(invoice.amountPaid || 0);
+            return amount > 0
+                ? `Part-paid (₹${amount.toLocaleString("en-IN")})`
+                : "Part-paid";
+        }
+        if (paymentStatus === "UNPAID") {
+            return "Not paid";
+        }
+        // Fallback for older API responses that predate paymentStatus.
+        if (invoice.status?.toLowerCase() === "paid") {
+            return invoice.paymentDate ? formatDate(invoice.paymentDate) : "Paid";
+        }
+        if (Number(invoice.amountPaid || 0) > 0) {
+            return `Part-paid (₹${Number(invoice.amountPaid).toLocaleString("en-IN")})`;
+        }
+        return "Not paid";
+    };
+
+    const handleTabChange = (tab) => {
+        setActiveTab(tab);
+        setPage(0);
+    };
 
     return (
         <div className="flex flex-col gap-6">
@@ -204,7 +255,7 @@ export default function InvoicesPage() {
                 <div className="flex items-center gap-2">
                     <button
                         className="mo-btn-secondary flex items-center gap-2"
-                        onClick={fetchInvoices}
+                        onClick={handleRefresh}
                         disabled={loading}
                         aria-label="Refresh invoices"
                     >
@@ -261,7 +312,7 @@ export default function InvoicesPage() {
                     {TABS.map((tab) => (
                         <button
                             key={tab}
-                            onClick={() => setActiveTab(tab)}
+                            onClick={() => handleTabChange(tab)}
                             className={`px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-all ${activeTab === tab
                                 ? "bg-[#4CBB17] text-black"
                                 : "bg-[#1A1A1A] text-[#A0A0A0] border border-[#2A2A2A] hover:border-[#4CBB17] hover:text-white"
@@ -278,7 +329,7 @@ export default function InvoicesPage() {
                 <div className="flex items-center justify-center h-64">
                     <Loader2 className="h-8 w-8 animate-spin text-[#4CBB17]" />
                 </div>
-            ) : filteredInvoices.length === 0 ? (
+            ) : invoices.length === 0 ? (
                 <div className="mo-card flex flex-col items-center justify-center py-16 border-dashed">
                     <div className="rounded-full bg-[#1A1A1A] p-6 mb-4 border border-[#2A2A2A]">
                         <IndianRupee className="h-12 w-12 text-[#A0A0A0]" />
@@ -297,7 +348,7 @@ export default function InvoicesPage() {
                 </div>
             ) : (
                 <div className="flex flex-col gap-3">
-                    {filteredInvoices.map((invoice) => (
+                    {invoices.map((invoice) => (
                         <div
                             key={invoice.id || invoice._id}
                             className="mo-card !py-4 cursor-pointer"
@@ -343,9 +394,7 @@ export default function InvoicesPage() {
                                         <div>
                                             <p className="text-[#A0A0A0] mb-0.5 text-xs">Payment</p>
                                             <p className="font-medium text-white">
-                                                {invoice.paymentDate
-                                                    ? formatDate(invoice.paymentDate)
-                                                    : "Not paid"}
+                                                {getPaymentLabel(invoice)}
                                             </p>
                                         </div>
                                     </div>

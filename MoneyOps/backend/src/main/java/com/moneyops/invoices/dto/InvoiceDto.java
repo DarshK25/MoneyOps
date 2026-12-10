@@ -21,6 +21,12 @@ public class InvoiceDto {
     private LocalDate issueDate;
     private LocalDate dueDate;
     private String status;
+    /**
+     * Derived payment state: PAID / PARTIAL / UNPAID.
+     * Kept separate from {@link #status} so the UI does not have to infer
+     * payment state from a null payment date on legacy rows.
+     */
+    private String paymentStatus;
     private BigDecimal subtotal;
     private BigDecimal gstTotal;
     private BigDecimal totalAmount;

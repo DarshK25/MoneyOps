@@ -24,6 +24,10 @@
       "destination": "https://moneyops-backend.onrender.com/login/oauth2/code/:path*"
     },
     {
+      "source": "/voice-health/:path*",
+      "destination": "https://moneyops-voice-service.onrender.com/health/:path*"
+    },
+    {
       "source": "/voice/:path*",
       "destination": "https://moneyops-voice-service.onrender.com/voice/:path*"
     },

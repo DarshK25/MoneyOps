@@ -57,6 +57,28 @@ function domainFromUrl(url) {
     }
 }
 
+function normalizeProfile(rawProfile) {
+    if (!rawProfile || typeof rawProfile !== "object") return null;
+    const services = rawProfile.services || rawProfile.keyProducts || [];
+    const state = rawProfile.state || rawProfile.stateOfRegistration || "";
+    return {
+        ...rawProfile,
+        business_name:
+            rawProfile.business_name ||
+            rawProfile.legalName ||
+            rawProfile.tradingName ||
+            rawProfile.name ||
+            "",
+        industry_label: rawProfile.industry_label || rawProfile.industry || "",
+        activity_label: rawProfile.activity_label || rawProfile.primaryActivity || "",
+        services: Array.isArray(services) ? services : [],
+        target_market: rawProfile.target_market || rawProfile.targetMarket || "",
+        state,
+        region: rawProfile.region || state,
+        city: rawProfile.city || "",
+    };
+}
+
 function buildBusinessKeywords(profile) {
     const source = [
         profile?.industry_label,
@@ -128,7 +150,7 @@ function collectCitations(marketData, profile) {
     toArray(marketData?.opportunities?.results).forEach((item) => {
         const snippet = cleanSnippet(item.content || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (!isRelevantText(text, keywords)) return;
+        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "opportunity",
             title: item.title || "Opportunity source",
@@ -141,7 +163,7 @@ function collectCitations(marketData, profile) {
     toArray(marketData?.competitors?.moves_results).forEach((item) => {
         const snippet = cleanSnippet(item.content || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (!isRelevantText(text, keywords)) return;
+        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "competitor",
             title: item.title || "Competitor source",
@@ -154,7 +176,7 @@ function collectCitations(marketData, profile) {
     toArray(marketData?.news?.raw_results).forEach((item) => {
         const snippet = cleanSnippet(item.content || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (!isRelevantText(text, keywords)) return;
+        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "news",
             title: item.title || "News source",
@@ -167,7 +189,7 @@ function collectCitations(marketData, profile) {
     toArray(marketData?.news?.news_items).forEach((item) => {
         const snippet = cleanSnippet(item.description || "");
         const text = `${item.title || ""} ${snippet}`;
-        if (!isRelevantText(text, keywords)) return;
+        if (keywords.length && !isRelevantText(text, keywords)) return;
         citations.push({
             type: "news",
             title: item.title || "News source",
@@ -364,7 +386,10 @@ export function MarketResearchDashboard({ businessId, data, onRefresh }) {
     const [showAllSources, setShowAllSources] = useState(false);
     const snapshot = data?.snapshot || null;
     const marketData = data?.market || null;
-    const profile = data?.profile || null;
+    const profile = useMemo(
+        () => normalizeProfile(data?.profile || data?.snapshot?.profile),
+        [data?.profile, data?.snapshot?.profile]
+    );
     const isLive = !!data && !!snapshot;
     const isCached = data?.cached;
     const timestamp = data?.timestamp;
@@ -393,7 +418,7 @@ export function MarketResearchDashboard({ businessId, data, onRefresh }) {
                                 </span>
                             ) : (
                                 <span className="flex items-center gap-1 text-xs text-[#A0A0A0]">
-                                    <WifiOff className="h-3 w-3" /> Demo
+                                    <WifiOff className="h-3 w-3" /> No live data
                                 </span>
                             )}
                         </div>

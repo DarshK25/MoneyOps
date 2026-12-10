@@ -41,11 +41,17 @@ export default function DocumentsPage() {
                 api.get("/api/documents", { businessId: bId, showPrivate: false }).catch(() => ({ documents: [] })),
                 api.get("/api/documents", { businessId: bId, showPrivate: true }).catch(() => ({ documents: [] })),
             ]);
-            setSharedDocuments(sharedData?.data?.documents || sharedData?.documents || []);
-            setPrivateDocuments(privateData?.data?.documents || privateData?.documents || []);
+            const extractDocuments = (response) => {
+                const payload = response?.data;
+                const body = payload?.data ?? payload;
+                if (Array.isArray(body)) return body;
+                return body?.content || body?.documents || [];
+            };
+            setSharedDocuments(extractDocuments(sharedData));
+            setPrivateDocuments(extractDocuments(privateData));
         } catch (e) {
             console.error("Error fetching documents", e);
-            toast.error("Failed to refresh documents");
+            toast.error("We couldn't load your documents. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -58,7 +64,7 @@ export default function DocumentsPage() {
             toast.success("Document deleted");
             await fetchDocuments(internalOrgId);
         } catch {
-            toast.error("Failed to delete document");
+            toast.error("We couldn't delete that document. Please try again.");
         }
     }
 

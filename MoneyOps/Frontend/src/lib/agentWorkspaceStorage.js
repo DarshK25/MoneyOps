@@ -37,9 +37,46 @@ export function saveVoiceSession(scope, session) {
   writeJson(getStorageKey(VOICE_PREFIX, scope), next);
 }
 
+function normalizeSessions(value) {
+  return Array.isArray(value) ? value.filter((item) => item && item.id) : [];
+}
+
+function sessionTimestamp(session) {
+  const parsed = new Date(session?.updatedAt || session?.createdAt || 0).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
 export function listChatSessions(scope) {
-  const sessions = readJson(getStorageKey(CHAT_PREFIX, scope), []);
-  return Array.isArray(sessions) ? sessions : [];
+  return normalizeSessions(readJson(getStorageKey(CHAT_PREFIX, scope), []));
+}
+
+/**
+ * Merge chat history from legacy scope keys into a stable scope.
+ * Older builds scoped history by `orgId:userId`, which changed once onboarding
+ * resolved and orphaned sessions. This copies those into the stable key while
+ * leaving the legacy data in place (non-destructive).
+ */
+export function migrateChatSessions(targetScope, legacyScopes = []) {
+  const targetKey = getStorageKey(CHAT_PREFIX, targetScope);
+  const targetSessions = normalizeSessions(readJson(targetKey, []));
+  const seen = new Set(targetSessions.map((session) => session.id));
+  const merged = [...targetSessions];
+
+  legacyScopes.forEach((scope) => {
+    if (!scope || scope === targetScope) return;
+    normalizeSessions(readJson(getStorageKey(CHAT_PREFIX, scope), [])).forEach((session) => {
+      if (seen.has(session.id)) return;
+      seen.add(session.id);
+      merged.push(session);
+    });
+  });
+
+  if (merged.length !== targetSessions.length) {
+    merged.sort((a, b) => sessionTimestamp(b) - sessionTimestamp(a));
+    writeJson(targetKey, merged.slice(0, 40));
+  }
+
+  return merged.slice(0, 40);
 }
 
 export function saveChatSession(scope, session) {

@@ -97,6 +97,7 @@ class ExecutionState:
     session_id: str = ""
     trace_id: str = ""  # populated from contextvars on creation
     conversation_history: list = field(default_factory=list)
+    context_snapshot: Dict[str, Any] = field(default_factory=dict)
     execution_plan: List[str] = field(default_factory=list)
     completed_steps: List[str] = field(default_factory=list)
     agent_outputs: Dict[str, Any] = field(default_factory=dict)
@@ -443,6 +444,18 @@ class FinanceExecutor(BaseExecutor):
         return "financial summary"
 
     @staticmethod
+    def _snapshot_finance(state: ExecutionState) -> Dict[str, Any]:
+        snapshot = state.context_snapshot if isinstance(state.context_snapshot, dict) else {}
+        finance = snapshot.get("finance")
+        return finance if isinstance(finance, dict) else {}
+
+    @staticmethod
+    def _snapshot_invoice_summary(state: ExecutionState) -> Dict[str, Any]:
+        snapshot = state.context_snapshot if isinstance(state.context_snapshot, dict) else {}
+        summary = snapshot.get("invoice_summary")
+        return summary if isinstance(summary, dict) else {}
+
+    @staticmethod
     def _is_client_revenue_request(user_request: str) -> bool:
         text = (user_request or "").lower()
         mentions_client = any(
@@ -651,12 +664,21 @@ Return JSON:
             metrics_resp = await self.backend.get_finance_metrics(
                 state.business_id, state.org_id, state.user_id
             )
-            if not metrics_resp.success or not metrics_resp.data:
+            snapshot_used = False
+            m = metrics_resp.data if metrics_resp.success and metrics_resp.data else None
+            if not m:
+                m = self._snapshot_finance(state)
+                snapshot_used = bool(m)
+            if not m:
                 return {"success": False, "response": "Couldn't fetch financial data."}
 
-            m = metrics_resp.data
-            return {"success": True, "operation": "balance_check",
-                    "response": f"Revenue: Rs.{m.get('revenue', 0):,.0f} | Expenses: Rs.{m.get('expenses', 0):,.0f} | Profit: Rs.{m.get('netProfit', 0):,.0f}"}
+            response = (
+                f"Revenue: Rs.{m.get('revenue', 0):,.0f} | Expenses: Rs.{m.get('expenses', 0):,.0f} "
+                f"| Profit: Rs.{m.get('netProfit', 0):,.0f}"
+            )
+            if snapshot_used:
+                response += " (from the last workspace snapshot)"
+            return {"success": True, "operation": "balance_check", "response": response}
         except Exception as e:
             logger.error("check_balance_exception", error=str(e), backend_type=type(self.backend).__name__ if self.backend is not None else "None", exc_info=True)
             return {"success": False, "response": f"Error: {str(e)}"}
@@ -666,10 +688,25 @@ Return JSON:
             invoices_resp = await self.backend._request(
                 "GET", "/api/invoices", org_id=state.org_id, user_id=state.user_id
             )
-            if not invoices_resp.success or not invoices_resp.data:
+            invoices = self._items(invoices_resp.data) if invoices_resp.success and invoices_resp.data else []
+            if not invoices:
+                summary = self._snapshot_invoice_summary(state)
+                if summary:
+                    total = int(summary.get("total") or 0)
+                    pending_count = int(summary.get("pending") or 0)
+                    overdue_count = int(summary.get("overdue") or 0)
+                    if total == 0:
+                        return {"success": True, "operation": "invoice_query", "response": "No invoices yet."}
+                    return {
+                        "success": True,
+                        "operation": "invoice_query",
+                        "response": (
+                            f"Total: {total} invoices. Pending: {pending_count}. "
+                            f"OVERDUE: {overdue_count}. (from the last workspace snapshot)"
+                        ),
+                    }
                 return {"success": True, "response": "No invoices yet."}
 
-            invoices = self._items(invoices_resp.data)
             pending = [i for i in invoices if i.get("status") in ("DRAFT", "SENT")]
             overdue = [i for i in invoices if i.get("status") == "OVERDUE"]
 
@@ -762,6 +799,12 @@ Return JSON:
 
             metrics = results[0].data if not isinstance(results[0], Exception) and results[0].success else {}
             invoices = self._items(results[1].data) if not isinstance(results[1], Exception) and results[1].success else []
+            snapshot_used = False
+            if not metrics:
+                metrics = self._snapshot_finance(state)
+                snapshot_used = bool(metrics)
+            if not isinstance(metrics, dict):
+                metrics = {}
 
             revenue = metrics.get("revenue", 0)
             expenses = metrics.get("expenses", 0)
@@ -769,6 +812,10 @@ Return JSON:
             margin = (profit / max(revenue, 1)) * 100 if revenue > 0 else 0
             overdue = [i for i in invoices if i.get("status") == "OVERDUE"] if isinstance(invoices, list) else []
             overdue_amt = sum(float(i.get("totalAmount", 0)) for i in overdue)
+            overdue_count = len(overdue)
+            if not overdue_count:
+                summary = self._snapshot_invoice_summary(state)
+                overdue_count = int(summary.get("overdue") or 0)
 
             self.share_context_with("revenue", revenue, state)
             self.share_context_with("profit", profit, state)
@@ -784,8 +831,13 @@ Return JSON:
             })
 
             resp = f"Revenue: Rs.{revenue:,.0f} | Expenses: Rs.{expenses:,.0f} | Profit: Rs.{profit:,.0f} ({margin:.1f}%). "
-            if overdue:
-                resp += f"URGENT: {len(overdue)} overdue worth Rs.{overdue_amt:,.0f}. "
+            if overdue_count:
+                resp += f"URGENT: {overdue_count} overdue"
+                if overdue_amt:
+                    resp += f" worth Rs.{overdue_amt:,.0f}"
+                resp += ". "
+            if snapshot_used:
+                resp += "(from the last workspace snapshot)"
             return {"success": True, "operation": "financial_summary", "response": resp}
         except Exception as e:
             return {"success": False, "response": f"Error: {str(e)}"}

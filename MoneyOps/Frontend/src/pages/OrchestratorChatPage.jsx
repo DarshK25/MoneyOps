@@ -5,21 +5,17 @@ import { useUser } from "@/contexts/AuthContext";
 import {
   ArrowLeft,
   ArrowUp,
-  ArrowDown,
   Bot,
-  ChevronDown,
   Clock3,
   X,
   Loader2,
   MessageSquare,
   PanelLeft,
   Plus,
+  RefreshCw,
   Send,
   Settings2,
   Trash2,
-  FileText,
-  AlertTriangle,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
@@ -35,6 +31,7 @@ import {
   deleteChatSession,
   listChatSessions,
   loadChatPreferences,
+  migrateChatSessions,
   saveChatPreferences,
   saveChatSession,
 } from "@/lib/agentWorkspaceStorage";
@@ -73,125 +70,166 @@ function extractActions(payload) {
   return actions;
 }
 
-// Rich response renderer for structured agent responses
-function AgentResponseRenderer({ message, actions, reasoning_depth, duration_ms }) {
-  const [showRaw, setShowRaw] = useState(false);
+const TRACE_EVENT_LIMIT = 14;
 
-  // Detect if message contains structured financial data
-  const hasFinancialData = /Revenue:|Expenses:|Profit:|Overdue:|URGENT:|Rs\./i.test(message.text);
-  const hasTableData = /\|\s*[^|]+\s*\|/i.test(message.text) || message.text.includes("---");
+function tryParseJson(value) {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  if (!trimmed) return value;
 
-  if (hasFinancialData && !hasTableData) {
-    // Parse financial summary into structured cards
-    const revenueMatch = message.text.match(/Revenue:\s*Rs\.([\d,]+)/);
-    const expensesMatch = message.text.match(/Expenses:\s*Rs\.([\d,]+)/);
-    const profitMatch = message.text.match(/Profit:\s*Rs\.([\d,]+)/);
-    const marginMatch = message.text.match(/\(([\d.]+)%\)/);
-    const overdueMatch = message.text.match(/(\d+)\s*overdue\s*worth\s*Rs\.([\d,]+)/i);
-    const urgentMatch = message.text.match(/URGENT:.*?(\d+)\s*overdue\s*worth\s*Rs\.([\d,]+)/i);
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  if (!candidate.startsWith("{") && !candidate.startsWith("[")) return value;
 
-    return (
-      <div className="space-y-3">
-        <div className="grid gap-3 md:grid-cols-4">
-          {revenueMatch && (
-            <div className="rounded-xl border border-[#4CBB1730] bg-[#4CBB1710] p-4">
-              <p className="text-xs text-[#A0A0A0] uppercase tracking-wide">Revenue</p>
-              <p className="text-2xl font-bold text-[#4CBB17]">₹{revenueMatch[1]}</p>
-            </div>
-          )}
-          {expensesMatch && (
-            <div className="rounded-xl border border-[#CD1C1830] bg-[#CD1C1810] p-4">
-              <p className="text-xs text-[#A0A0A0] uppercase tracking-wide">Expenses</p>
-              <p className="text-2xl font-bold text-[#CD1C18]">₹{expensesMatch[1]}</p>
-            </div>
-          )}
-          {profitMatch && (
-            <div className="rounded-xl border border-[#4CBB1730] bg-[#4CBB1710] p-4">
-              <p className="text-xs text-[#A0A0A0] uppercase tracking-wide">Net Profit</p>
-              <p className="text-2xl font-bold text-[#4CBB17]">₹{profitMatch[1]}</p>
-            </div>
-          )}
-          {marginMatch && (
-            <div className="rounded-xl border border-[#FFB30030] bg-[#FFB30010] p-4">
-              <p className="text-xs text-[#A0A0A0] uppercase tracking-wide">Margin</p>
-              <p className="text-2xl font-bold text-[#FFB300]">{marginMatch[1]}%</p>
-            </div>
-          )}
-        </div>
-        {(overdueMatch || urgentMatch) && (
-          <div className="rounded-xl border border-[#CD1C1840] bg-[#CD1C1815] p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <AlertTriangle className="h-5 w-5 text-[#CD1C18]" />
-              <span className="font-semibold text-[#CD1C18]">Action Required</span>
-            </div>
-            <p className="text-sm text-[#E6E6E6]">
-              {urgentMatch 
-                ? `${urgentMatch[1]} overdue invoice(s) worth ₹${urgentMatch[2]}`
-                : `${overdueMatch[1]} overdue item(s) worth ₹${overdueMatch[2]}`}
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button className="mo-btn-primary text-sm flex items-center gap-1">
-                <FileText className="h-3.5 w-3.5" /> View Overdue
-              </button>
-              <button className="mo-btn-secondary text-sm flex items-center gap-1">
-                <Sparkles className="h-3.5 w-3.5" /> Send Reminders
-              </button>
-            </div>
-          </div>
-        )}
-        <details className="mt-2 group">
-          <summary className="flex items-center gap-2 text-xs text-[#A0A0A0] cursor-pointer hover:text-white">
-            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
-            <span>Show raw response</span>
-          </summary>
-          <pre className="mt-2 p-3 rounded-lg bg-[#0A0A0A] border border-[#2A2A2A] text-xs text-[#8A8A8A] overflow-x-auto whitespace-pre-wrap">
-            {message.text}
-          </pre>
-        </details>
-      </div>
-    );
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    return value;
   }
+}
+
+function humanizeKey(key) {
+  return String(key)
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatStructuredValue(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    if (value.every((item) => ["string", "number", "boolean"].includes(typeof item))) {
+      return value.join(", ");
+    }
+    return value.map((item, index) => `${index + 1}. ${formatStructuredValue(item)}`).join("\n");
+  }
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .filter(([, item]) => item !== null && item !== undefined)
+      .slice(0, 12)
+      .map(([key, item]) => `${humanizeKey(key)}: ${formatStructuredValue(item)}`)
+      .join("\n");
+  }
+  return String(value);
+}
+
+function normalizeAgentPayload(raw) {
+  const parsed = tryParseJson(raw);
+  if (typeof parsed === "string") {
+    return { text: parsed, structured: null };
+  }
+  if (Array.isArray(parsed)) {
+    return { text: formatStructuredValue(parsed), structured: parsed };
+  }
+  if (parsed && typeof parsed === "object") {
+    const messageKeys = ["message", "text", "response", "summary", "answer", "content", "insight"];
+    const messageKey = messageKeys.find((key) => typeof parsed[key] === "string" && parsed[key].trim());
+    const text = messageKey ? parsed[messageKey] : formatStructuredValue(parsed);
+    return { text: text || "I've processed that.", structured: parsed };
+  }
+  return { text: String(raw ?? "I've processed that."), structured: null };
+}
+
+function StructuredDetails({ data }) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const hiddenKeys = new Set(["message", "text", "response", "summary", "answer", "content", "ui_event"]);
+  const entries = Object.entries(data)
+    .filter(([key, value]) => {
+      if (hiddenKeys.has(key)) return false;
+      return ["string", "number", "boolean"].includes(typeof value);
+    })
+    .slice(0, 8);
+
+  if (!entries.length) return null;
 
   return (
-    <div className="space-y-2">
-      <p className="whitespace-pre-wrap text-sm leading-7">{message.text}</p>
-      {hasTableData && (
-        <div className="rounded-lg border border-[#2A2A2A] bg-[#111111] overflow-x-auto">
-          <pre className="p-3 text-xs text-[#A0A0A0] overflow-x-auto">{message.text}</pre>
+    <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {entries.map(([key, value]) => (
+        <div key={key} className="rounded-xl border border-[#2A2A2A] bg-[#111111] px-3 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A7A7A]">
+            {humanizeKey(key)}
+          </p>
+          <p className="mt-1 break-words text-sm text-[#E6E6E6]">{formatStructuredValue(value)}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MessageTrace({ message }) {
+  const [open, setOpen] = useState(false);
+  const durationMs = Number(message.duration_ms || message.execution_time_ms || 0);
+  const traceEvents = Array.isArray(message.trace_events)
+    ? message.trace_events.slice(0, TRACE_EVENT_LIMIT)
+    : [];
+  const agents = Array.isArray(message.agents_involved) ? message.agents_involved : [];
+  const quality = message.quality;
+  const qualityStatus = quality?.verification_status || quality?.execution_status;
+  const hasTrace = Boolean(
+    message.reasoning || agents.length || traceEvents.length || qualityStatus || Number(message.iterations) > 0
+  );
+
+  if (!durationMs && !hasTrace) return null;
+
+  return (
+    <div className="mt-3 pl-4">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className="flex items-center gap-2 text-sm text-[#B9B9B9] transition-colors hover:text-white"
+      >
+        <Clock3 className="h-4 w-4 text-[#A0A0A0]" />
+        <span>
+          {durationMs > 0 ? `Thought for ${(durationMs / 1000).toFixed(1)}s` : "Execution details"}
+          <span className="ml-1 text-[#8A8A8A]">{open ? "v" : "›"}</span>
+        </span>
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-3 rounded-xl border border-[#242424] bg-[#101010] px-4 py-3 text-xs text-[#A8A8A8]">
+          {message.reasoning && (
+            <div>
+              <p className="font-semibold uppercase tracking-[0.16em] text-[#7A7A7A]">Reasoning</p>
+              <p className="mt-1 leading-5 text-[#D4D4D4]">{message.reasoning}</p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {agents.length > 0 && (
+              <p><span className="text-[#7A7A7A]">Agents:</span> {agents.join(", ")}</p>
+            )}
+            {Number(message.iterations) > 0 && (
+              <p><span className="text-[#7A7A7A]">Iterations:</span> {message.iterations}</p>
+            )}
+            {qualityStatus && (
+              <p><span className="text-[#7A7A7A]">Quality:</span> {qualityStatus}</p>
+            )}
+          </div>
+
+          {traceEvents.length > 0 && (
+            <ol className="space-y-2">
+              {traceEvents.map((event, index) => (
+                <li key={`${event.stage}-${event.name}-${index}`} className="flex gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 flex-none rounded-full bg-[#4CBB17]" />
+                  <div className="min-w-0">
+                    <p className="text-[#E6E6E6]">
+                      {humanizeKey(event.stage || "step")}: {humanizeKey(event.name || "event")}
+                      {event.duration_ms > 0 && (
+                        <span className="ml-2 text-[#6F6F6F]">{event.duration_ms}ms</span>
+                      )}
+                    </p>
+                    {event.status && event.status !== "ok" && (
+                      <p className="text-[#8A8A8A]">Status: {event.status}</p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       )}
-      {actions?.length > 0 && (
-        <div className="mt-3 space-y-2">
-          <p className="text-xs font-semibold text-[#4CBB17]">Follow-up Actions:</p>
-          {actions.map((action, i) => (
-            <button
-              key={i}
-              className="w-full text-left rounded-lg border border-[#2A2A2A] bg-[#151515] px-3 py-2 text-sm text-white hover:bg-[#1A1A1A] transition-colors flex items-center gap-2"
-              onClick={() => {
-                if (action.path) window.location.href = action.path;
-              }}
-            >
-              <Sparkles className="h-4 w-4 text-[#4CBB17]" />
-              <span>{action.title}</span>
-              {action.message && <span className="text-xs text-[#A0A0A0] ml-auto">{action.message}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-      {(reasoning_depth > 0 || duration_ms > 2000) && (
-        <button
-          type="button"
-          onClick={() => setActivityOpen(true)}
-          className="mt-3 flex items-center gap-2 pl-4 text-sm text-[#B9B9B9] transition-colors hover:text-white"
-        >
-          <Clock3 className="h-4 w-4 text-[#A0A0A0]" />
-          <span>
-            Thought for {(duration_ms / 1000).toFixed(1)}s
-            <span className="ml-1 text-[#8A8A8A]">›</span>
-          </span>
-        </button>
-      )}
-      <p className="mt-3 text-[11px] text-[#707070]">{formatDateTime(message.timestamp)}</p>
     </div>
   );
 }
@@ -201,7 +239,12 @@ export default function OrchestratorChatPage() {
   const { user } = useUser();
   const { userId: internalUserId, orgId: internalOrgId, loading: onboardingLoading } = useOnboardingStatus();
 
-  const storageScope = `${internalOrgId || "org"}:${internalUserId || user?.id || "user"}`;
+  // Keep the storage scope tied to the stable auth user id only. It must not
+  // change when onboarding resolves (which is when org/internal ids appear),
+  // otherwise previously saved conversations get orphaned under a new key.
+  const stableUserId = user?.id || internalUserId || null;
+  const storageScope = stableUserId ? `user:${stableUserId}` : "anonymous";
+  const onboardingReady = !onboardingLoading && !!internalUserId && !!internalOrgId;
   const [hydrated, setHydrated] = useState(false);
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
@@ -210,6 +253,7 @@ export default function OrchestratorChatPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(true);
+  const [businessSnapshot, setBusinessSnapshot] = useState(null);
   const [preferences, setPreferences] = useState({
     tone: "concise",
     rememberContext: true,
@@ -223,12 +267,63 @@ export default function OrchestratorChatPage() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    const storedSessions = listChatSessions(storageScope);
+    if (!hydrated || onboardingLoading) return;
+
+    // Legacy keys used before the stable scope existed. Read and copy any
+    // sessions found there so users do not lose history after this upgrade.
+    const legacyScopes = [...new Set([
+      `${internalOrgId || "org"}:${internalUserId || user?.id || "user"}`,
+      `${internalOrgId || "org"}:${user?.id || "user"}`,
+      `${internalOrgId || "org"}:${internalUserId || "user"}`,
+      internalUserId || user?.id || "",
+      "global",
+    ].filter(Boolean))];
+
+    const storedSessions = migrateChatSessions(storageScope, legacyScopes);
     setSessions(storedSessions);
-    setActiveSessionId(storedSessions[0]?.id || null);
+    setActiveSessionId((current) =>
+      storedSessions.find((session) => session.id === current)?.id || storedSessions[0]?.id || null
+    );
     setPreferences(loadChatPreferences(storageScope));
-  }, [hydrated, storageScope]);
+  }, [hydrated, onboardingLoading, storageScope, internalOrgId, internalUserId, user?.id]);
+
+  useEffect(() => {
+    if (!hydrated || !onboardingReady) return;
+
+    let cancelled = false;
+    const unwrap = (result) => (result.status === "fulfilled" ? result.value?.data ?? null : null);
+
+    Promise.allSettled([
+      api.get("/api/finance-intelligence/metrics", { businessId: "1" }),
+      api.get("/api/invoices/summary"),
+      api.get("/api/clients", { page: 0, size: 25 }),
+    ]).then(([metricsResult, invoicesResult, clientsResult]) => {
+      if (cancelled) return;
+
+      const finance = unwrap(metricsResult);
+      const invoiceSummary = unwrap(invoicesResult);
+      const clientsPayload = unwrap(clientsResult);
+      const clients = Array.isArray(clientsPayload)
+        ? clientsPayload
+        : clientsPayload?.content || clientsPayload?.items || [];
+
+      if (!finance && !invoiceSummary && !clients.length) return;
+
+      setBusinessSnapshot({
+        fetched_at: new Date().toISOString(),
+        finance: finance || null,
+        invoice_summary: invoiceSummary || null,
+        clients: clients.slice(0, 25).map((client) => ({
+          id: client.id,
+          name: client.name || client.clientName || client.companyName,
+        })),
+      });
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, onboardingReady, internalOrgId, internalUserId]);
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId) || null,
@@ -338,7 +433,7 @@ export default function OrchestratorChatPage() {
   function handleDeleteConversation(sessionId) {
     const session = sessions.find((item) => item.id === sessionId);
     const label = session?.title || "this conversation";
-    const confirmed = window.confirm(`Delete ${label}? This chat history will be removed from your saved workspace.`);
+    const confirmed = window.confirm(`Delete ${label}? This chat history will be removed from this browser.`);
     if (!confirmed) {
       toast.message("Deletion cancelled");
       return;
@@ -355,32 +450,62 @@ export default function OrchestratorChatPage() {
     saveChatPreferences(storageScope, nextPreferences);
   }
 
-  async function handleSend() {
-    const text = draft.trim();
-    if (!text || sending || onboardingLoading || !internalUserId || !internalOrgId) return;
+  async function handleSend(rawText, options = {}) {
+    const { appendUserMessage = true, retryErrorMessageId = null } = options;
+    const text = (typeof rawText === "string" ? rawText : draft).trim();
+    if (!text || sending) return;
+    if (onboardingLoading) {
+      toast.message("Workspace is still loading. Please try again in a moment.");
+      return;
+    }
+    if (!internalUserId || !internalOrgId) {
+      toast.error("Your workspace is not ready yet. Finish onboarding to start chatting.");
+      return;
+    }
     const startedAt = Date.now();
 
     const session = activeSession || createSession();
-    const userMessage = {
-      id: `msg-user-${Date.now()}`,
-      role: "user",
-      text,
-      timestamp: new Date().toISOString(),
-    };
 
-    const preparedSession = updateSession(session.id, (current) => {
-      const messages = [...(current.messages || []), userMessage];
-      return {
-        ...current,
-        messages,
-        updatedAt: userMessage.timestamp,
-        title: buildSessionTitle(messages),
+    if (appendUserMessage) {
+      const userMessage = {
+        id: `msg-user-${Date.now()}`,
+        role: "user",
+        text,
+        timestamp: new Date().toISOString(),
       };
-    });
 
-    setDraft("");
+      updateSession(session.id, (current) => {
+        const messages = [...(current.messages || []), userMessage];
+        return {
+          ...current,
+          messages,
+          updatedAt: userMessage.timestamp,
+          title: buildSessionTitle(messages),
+        };
+      });
+
+      setDraft("");
+    } else if (retryErrorMessageId) {
+      // Retry keeps the original user message; only the error bubble is cleared.
+      updateSession(session.id, (current) => ({
+        ...current,
+        messages: (current.messages || []).filter((message) => message.id !== retryErrorMessageId),
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+
     setHistoryIndex(-1);
     setSending(true);
+
+    const conversationHistory = preferences.rememberContext
+      ? (session.messages || [])
+          .filter((message) => message.role === "user" || message.role === "agent")
+          .slice(-8)
+          .map((message) => ({
+            role: message.role === "agent" ? "assistant" : "user",
+            content: message.text,
+          }))
+      : [];
 
     try {
       const response = await api.post("/api/v1/agent/chat", {
@@ -393,20 +518,31 @@ export default function OrchestratorChatPage() {
           channel: "chat",
           agent_type: "orchestrator",
           preferences,
+          conversation_history: conversationHistory,
+          business_snapshot: businessSnapshot,
         },
       });
 
       const payload = response.data;
+      const normalized = normalizeAgentPayload(payload?.message ?? payload?.response);
 
       const actions = extractActions(payload);
       const agentMessage = {
         id: `msg-agent-${Date.now()}`,
         role: "agent",
-        text: payload.message || "I've processed that.",
+        text: normalized.text,
+        structured: normalized.structured,
         timestamp: new Date().toISOString(),
         actions,
         reasoning_depth: Number(payload.reasoning_depth || (actions.length > 0 ? 1 : 0)),
-        duration_ms: Number(payload.duration_ms || Date.now() - startedAt),
+        duration_ms: Number(payload.duration_ms || payload.execution_time_ms || Date.now() - startedAt),
+        trace_events: Array.isArray(payload.trace_events)
+          ? payload.trace_events.slice(0, TRACE_EVENT_LIMIT)
+          : [],
+        reasoning: typeof payload.reasoning === "string" ? payload.reasoning : "",
+        agents_involved: Array.isArray(payload.agents_involved) ? payload.agents_involved : [],
+        iterations: Number(payload.iterations || 0),
+        quality: payload.quality || null,
       };
 
       updateSession(session.id, (current) => {
@@ -441,10 +577,35 @@ export default function OrchestratorChatPage() {
       }
     } catch (error) {
       console.error("Failed to send chat message", error);
-      toast.error("Failed to send message");
+      // Preserve the user message and add a retryable error bubble instead of
+      // silently dropping the turn.
+      const errorMessage = {
+        id: `msg-error-${Date.now()}`,
+        role: "error",
+        text: "Couldn't reach the orchestrator. Your message is saved in this browser — retry when you're ready.",
+        retryText: text,
+        timestamp: new Date().toISOString(),
+      };
+      updateSession(session.id, (current) => {
+        const messages = [...(current.messages || []), errorMessage];
+        return {
+          ...current,
+          messages,
+          updatedAt: errorMessage.timestamp,
+        };
+      });
+      toast.error("Failed to send message. Your message is saved — you can retry.");
     } finally {
       setSending(false);
     }
+  }
+
+  async function handleRetry(message) {
+    if (sending || !message?.retryText) return;
+    await handleSend(message.retryText, {
+      appendUserMessage: false,
+      retryErrorMessageId: message.id,
+    });
   }
 
   if (!hydrated || onboardingLoading) {
@@ -465,7 +626,7 @@ export default function OrchestratorChatPage() {
             <div className="flex items-center justify-between border-b border-[#2A2A2A] px-4 py-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-[#A0A0A0]">Chat Workspace</p>
-                <h1 className="mt-1 text-lg font-semibold text-white">Conversation History</h1>
+                <h1 className="mt-1 text-lg font-semibold text-white">Browser History</h1>
               </div>
               <button onClick={handleNewConversation} className="rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white">
                 <Plus className="h-4 w-4" />
@@ -475,7 +636,7 @@ export default function OrchestratorChatPage() {
             <div className="flex-1 space-y-2 overflow-y-auto p-3">
               {sessions.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#2A2A2A] p-4 text-sm text-[#A0A0A0]">
-                  No chat sessions yet. Start the first one from the composer.
+                  No saved chats in this browser yet. Start the first one from the composer. Chats are stored locally on this device.
                 </div>
               ) : (
                 sessions.map((session) => (
@@ -536,7 +697,7 @@ export default function OrchestratorChatPage() {
               </button>
               <div>
                 <h2 className="text-lg font-semibold text-white">Orchestrator Chat</h2>
-                <p className="text-sm text-[#A0A0A0]">Chat with your MoneyOps assistant in a persistent, editable workspace.</p>
+                <p className="text-sm text-[#A0A0A0]">Chat with your MoneyOps assistant. History is saved in this browser on this device.</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -556,49 +717,52 @@ export default function OrchestratorChatPage() {
                     <p className="text-sm text-[#A0A0A0]">Start a conversation here for chat-based orchestrator actions.</p>
                   </div>
                 ) : (
-                  activeSession.messages.map((message) => (
-                    <div
-                      key={message.id}
-                      className={`flex border-b border-[#161616] py-5 ${message.role === "user" ? "justify-end" : "justify-start"}`}
-                    >
+                  activeSession.messages.map((message) => {
+                    const isUser = message.role === "user";
+                    const isError = message.role === "error";
+                    return (
                       <div
-                        className={`max-w-[760px] px-1 ${
-                          message.role === "user"
-                            ? "text-white"
-                            : "text-[#E6E6E6]"
-                        }`}
+                        key={message.id}
+                        className={`flex border-b border-[#161616] py-5 ${isUser ? "justify-end" : "justify-start"}`}
                       >
-                        <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A7A7A]">
-                          {message.role === "user" ? "You" : "Orchestrator"}
-                        </div>
                         <div
-                          className={`${
-                            message.role === "user"
-                              ? "rounded-l-2xl rounded-r-md border border-[#4CBB1730] bg-[#4CBB170D] px-4 py-3 shadow-[0_10px_30px_rgba(76,187,23,0.08)]"
-                              : "border-l border-[#4CBB1735] pl-4"
+                          className={`max-w-[760px] px-1 ${
+                            isUser ? "text-white" : isError ? "text-[#FCA5A5]" : "text-[#E6E6E6]"
                           }`}
                         >
-                          <p className="whitespace-pre-wrap text-sm leading-7">{message.text}</p>
-                        </div>
-                        {message.role === "agent" && message.reasoning_depth > 0 && message.duration_ms > 2000 && (
-                          <button
-                            type="button"
-                            onClick={() => setActivityOpen(true)}
-                            className="mt-3 flex items-center gap-2 pl-4 text-sm text-[#B9B9B9] transition-colors hover:text-white"
+                          <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A7A7A]">
+                            {isUser ? "You" : isError ? "Delivery failed" : "Orchestrator"}
+                          </div>
+                          <div
+                            className={`${
+                              isUser
+                                ? "rounded-l-2xl rounded-r-md border border-[#4CBB1730] bg-[#4CBB170D] px-4 py-3 shadow-[0_10px_30px_rgba(76,187,23,0.08)]"
+                                : isError
+                                  ? "rounded-xl border border-[#CD1C1840] bg-[#CD1C1810] px-4 py-3"
+                                  : "border-l border-[#4CBB1735] pl-4"
+                            }`}
                           >
-                            <Clock3 className="h-4 w-4 text-[#A0A0A0]" />
-                            <span>
-                              Thought for {(message.duration_ms / 1000).toFixed(1)}s
-                              <span className="ml-1 text-[#8A8A8A]">›</span>
-                            </span>
-                          </button>
-                        )}
-                        <p className={`mt-3 text-[11px] ${message.role === "user" ? "text-[#7FAE6D]" : "text-[#707070]"}`}>
-                          {formatDateTime(message.timestamp)}
-                        </p>
+                            <p className="whitespace-pre-wrap text-sm leading-7">{message.text}</p>
+                            {message.role === "agent" && <StructuredDetails data={message.structured} />}
+                            {isError && message.retryText && (
+                              <button
+                                type="button"
+                                onClick={() => handleRetry(message)}
+                                disabled={sending}
+                                className="mt-3 inline-flex items-center gap-1 rounded-lg border border-[#CD1C1850] px-3 py-1.5 text-xs font-medium text-[#FCA5A5] transition-colors hover:bg-[#CD1C1815] disabled:opacity-50"
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" /> Retry
+                              </button>
+                            )}
+                          </div>
+                          {message.role === "agent" && <MessageTrace message={message} />}
+                          <p className={`mt-3 text-[11px] ${isUser ? "text-[#7FAE6D]" : isError ? "text-[#CD1C18]" : "text-[#707070]"}`}>
+                            {formatDateTime(message.timestamp)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
                 {sending && (
                   <div className="flex justify-start border-b border-[#161616] py-5">
@@ -625,10 +789,15 @@ export default function OrchestratorChatPage() {
                     className="max-h-[220px] min-h-[72px] w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-sm text-white outline-none placeholder:text-[#666666]"
                   />
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <p className="text-xs text-[#A0A0A0]">Your conversation stays available for follow-up work.</p>
+                    <p className={`text-xs ${onboardingReady ? "text-[#A0A0A0]" : "text-[#FFB300]"}`}>
+                      {onboardingReady
+                        ? "History is saved in this browser only."
+                        : "Workspace setup is incomplete — finish onboarding to chat."}
+                    </p>
                     <button
-                      onClick={handleSend}
-                      disabled={!draft.trim() || sending}
+                      onClick={() => handleSend()}
+                      disabled={!draft.trim() || sending || !onboardingReady}
+                      title={!onboardingReady ? "Finish onboarding to send messages" : undefined}
                       className="mo-btn-primary flex items-center gap-2 disabled:opacity-50"
                     >
                       {sending ? (

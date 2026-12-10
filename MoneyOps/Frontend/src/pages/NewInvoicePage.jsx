@@ -16,7 +16,6 @@ import {
 import { Plus, Trash, ArrowLeft, Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useUser } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { getRememberedTeamSecurityCode, rememberTeamSecurityCode } from "@/lib/teamSecurityCode";
 
@@ -46,7 +45,6 @@ function DarkInput({ ...props }) {
 }
 
 export default function NewInvoicePage() {
-    const { user } = useUser();
     const { userId: internalUserId, orgId: internalOrgId } = useOnboardingStatus();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
@@ -178,10 +176,17 @@ export default function NewInvoicePage() {
 
     const fetchClients = async () => {
         try {
-            const data = await api.get("/api/clients");
-            setClients(Array.isArray(data) ? data : data?.data?.content || data?.content || []);
-        } catch { setClients([]); }
-        finally { setLoadingClients(false); }
+            const response = await api.get("/api/clients");
+            const payload = response?.data;
+            const list = Array.isArray(payload)
+                ? payload
+                : payload?.content || payload?.data?.content || payload?.data || [];
+            setClients(Array.isArray(list) ? list : []);
+        } catch {
+            setClients([]);
+        } finally {
+            setLoadingClients(false);
+        }
     };
 
     const handleCreateClient = async () => {
@@ -189,16 +194,17 @@ export default function NewInvoicePage() {
         if (!newClientData.teamActionCode?.trim()) { toast.error("Team security code is required"); return; }
         setSavingClient(true);
         try {
-            const data = await api.post("/api/clients", newClientData);
+            const response = await api.post("/api/clients", newClientData);
+            const created = response?.data?.data ?? response?.data ?? response;
+            if (!created?.id) throw new Error("The client was saved, but we could not select it. Refresh and choose it from the list.");
             toast.success("Client created successfully");
             rememberTeamSecurityCode(internalOrgId, newClientData.teamActionCode);
             setClientDialogOpen(false);
             setNewClientData({ ...BLANK_CLIENT, teamActionCode: getRememberedTeamSecurityCode(internalOrgId) });
             await fetchClients();
-            // Client API returns ClientDto directly
-            setFormData((prev) => ({ ...prev, clientId: data.id, customerName: data.name }));
+            setFormData((prev) => ({ ...prev, clientId: created.id, customerName: created.name || newClientData.name.trim() }));
         } catch (error) {
-            toast.error(error?.message || "Failed to create client");
+            toast.error(error?.message || "We couldn't create that client. Please try again.");
         } finally { setSavingClient(false); }
     };
 
@@ -248,10 +254,11 @@ export default function NewInvoicePage() {
                 dueDate: formData.dueDate,
                 items: buildLineItems()
             };
-            const data = await api.post("/api/invoices/preview", payload);
-            const subtotal = Number(data.subtotal ?? liveCalculation.subtotal ?? 0);
-            const gst = Number(data.gstTotal ?? liveCalculation.gstTotal ?? 0);
-            const total = Number(data.totalAmount ?? subtotal + gst);
+            const response = await api.post("/api/invoices/preview", payload);
+            const data = response?.data?.data ?? response?.data ?? response;
+            const subtotal = Number(data?.subtotal ?? liveCalculation.subtotal ?? 0);
+            const gst = Number(data?.gstTotal ?? liveCalculation.gstTotal ?? 0);
+            const total = Number(data?.totalAmount ?? subtotal + gst);
             setPreviewData({
                 subtotal,
                 cgst: gst / 2,
@@ -283,7 +290,7 @@ export default function NewInvoicePage() {
             rememberTeamSecurityCode(internalOrgId, teamActionCode);
             navigate("/invoices");
 
-        } catch (error) { toast.error(error?.message || "Failed to create invoice"); }
+        } catch (error) { toast.error(error?.message || "We couldn't create that invoice. Please try again."); }
         finally { setLoading(false); }
     };
 

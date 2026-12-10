@@ -38,11 +38,12 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
     const handleClientPick = async (client) => {
         if (!activeClientPicker?.session_id) return;
         try {
-            const data = await api.post("/api/v1/voice/dialog-response", {
+            const response = await api.post("/api/v1/voice/dialog-response", {
                 session_id: activeClientPicker.session_id,
                 dialog_id: "invoice_preview_form",
                 fields: { client_name: client.name, client_id: client.id },
             });
+            const data = response?.data?.data ?? response?.data ?? response;
             if (data?.ui_event) {
                 window.dispatchEvent(new CustomEvent("voice:open_client_picker", { detail: null }));
                 window.dispatchEvent(new CustomEvent("voice:manual_ui_event", { detail: data.ui_event }));
@@ -54,6 +55,33 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
         }
     };
 
+    const waitForVoiceService = useCallback(async () => {
+        const configuredBase = (import.meta.env.VITE_VOICE_SERVICE_URL || "").replace(/\/$/, "");
+        const healthUrl = configuredBase
+            ? `${configuredBase}/health/ready`
+            : "/voice-health/ready";
+        const deadline = Date.now() + 60000;
+
+        while (Date.now() < deadline) {
+            const controller = new AbortController();
+            const requestTimeout = setTimeout(() => controller.abort(), 12000);
+            try {
+                const response = await fetch(healthUrl, {
+                    signal: controller.signal,
+                    cache: "no-store",
+                });
+                if (response.ok) return true;
+                if (response.status === 404) return true;
+            } catch {
+                // The free Render instance is likely still waking up.
+            } finally {
+                clearTimeout(requestTimeout);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+        }
+        return false;
+    }, []);
+
     const startCall = async () => {
         if (!user?.id) {
             toast.error("Please sign in to start a voice call.");
@@ -64,7 +92,24 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
             return;
         }
         setIsProcessing(true);
+        const wakeToastId = "voice-service-wake";
+        toast.loading("Waking the voice service. Free instances can take up to a minute.", {
+            id: wakeToastId,
+            duration: 65000,
+        });
         try {
+            const isReady = await waitForVoiceService();
+            if (!isReady) {
+                toast.error("Voice service is still waking up. Wait a moment, then try the call again.", {
+                    id: wakeToastId,
+                    duration: 8000,
+                });
+                setIsProcessing(false);
+                setIsConnect(false);
+                return;
+            }
+            toast.success("Voice service ready", { id: wakeToastId, duration: 2000 });
+
             const userId = internalUserId;
             const sessionToken = await authClient.getToken();
             const orgId = internalOrgId;
@@ -89,10 +134,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
             setIsProcessing(false);
         } catch (error) {
             console.error("Failed to start call:", error);
-            const message = error?.message?.includes("non-JSON")
-                ? "AI Gateway not reachable. Check it's running on port 8001 and has LIVEKIT_* in .env"
-                : "Failed to start voice agent";
-            toast.error(message);
+            toast.error(error?.message || "We couldn't start the voice agent. Please try again.");
             setIsProcessing(false);
             setIsConnect(false);
         }
@@ -283,7 +325,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
                     <ClientInputDialog 
                         dialog={activeDialog}
                         onSubmit={(result) => {
-                            toast.success(result.message);
+                            toast.success(result?.message || "Details saved.");
                             setActiveClientPicker(null);
                         }}
                         onClose={() => setActiveDialog(null)}
@@ -300,6 +342,16 @@ function AgentContent({ onDisconnect, onTranscriptChange }) {
     const isConnected = state === ConnectionState.Connected;
     const isConnecting = state === ConnectionState.Connecting;
     const isDisconnected = state === ConnectionState.Disconnected || state === ConnectionState.Reconnecting;
+    const [connectionTimedOut, setConnectionTimedOut] = useState(false);
+
+    useEffect(() => {
+        if (isConnected) {
+            setConnectionTimedOut(false);
+            return undefined;
+        }
+        const timer = setTimeout(() => setConnectionTimedOut(true), 25000);
+        return () => clearTimeout(timer);
+    }, [isConnected]);
 
     // ── Transcript feed ─────────────────────────────────────
     const room = useRoomContext();
@@ -370,13 +422,15 @@ function AgentContent({ onDisconnect, onTranscriptChange }) {
     }, [transcript]);
 
     // Single exclusive status label
-    const statusLabel = isConnecting
-        ? { text: "Connecting to room…", color: "#FFB300" }
-        : isConnected
-            ? { text: "Connected · Listening", color: "#4CBB17" }
-            : isDisconnected
-                ? { text: "Disconnected", color: "#CD1C18" }
-                : null;
+    const statusLabel = connectionTimedOut && !isConnected
+        ? { text: "Connection is taking longer than expected", color: "#CD1C18" }
+        : isConnecting
+            ? { text: "Connecting to room…", color: "#FFB300" }
+            : isConnected
+                ? { text: "Connected · Listening", color: "#4CBB17" }
+                : isDisconnected
+                    ? { text: "Disconnected", color: "#CD1C18" }
+                    : null;
 
     return (
         <div className="flex flex-col gap-3">
@@ -398,6 +452,21 @@ function AgentContent({ onDisconnect, onTranscriptChange }) {
                 isConnecting={isConnecting}
                 onToggle={onDisconnect}
             />
+
+            {connectionTimedOut && !isConnected && (
+                <div className="mx-3 rounded-xl border border-[#CD1C1840] bg-[#CD1C1810] px-3 py-2 text-center">
+                    <p className="text-[10px] leading-relaxed text-[#FCA5A5]">
+                        The room did not connect. This is usually a cold start — reset the call and try again.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={onDisconnect}
+                        className="mt-2 rounded-lg border border-[#CD1C1850] px-3 py-1 text-[10px] font-medium text-[#FCA5A5] hover:bg-[#CD1C1815]"
+                    >
+                        Reset call
+                    </button>
+                </div>
+            )}
 
             {/* ── Transcript feed ── */}
             {(transcript.length > 0 || isConnected) && (

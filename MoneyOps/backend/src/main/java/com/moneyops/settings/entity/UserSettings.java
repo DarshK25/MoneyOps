@@ -31,10 +31,15 @@ public class UserSettings {
     private String professionalTitle;
     private String phone;
 
+    @Builder.Default
     private boolean invoiceDue = true;
+    @Builder.Default
     private boolean paymentReceived = true;
+    @Builder.Default
     private boolean clientUpdates = false;
+    @Builder.Default
     private boolean weeklyReport = true;
+    @Builder.Default
     private boolean systemAlerts = true;
 
     @CreatedDate

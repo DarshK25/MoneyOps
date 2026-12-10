@@ -42,7 +42,18 @@ public class AuthService {
         }
 
         onboardingService.repairOrganizationLink(user.getId());
+        user = userJpaRepository.findById(user.getId()).orElse(user);
 
+        return buildTokenResponse(user);
+    }
+
+    public TokenResponse tokenForUser(String userId) {
+        UserEntity user = userJpaRepository.findByIdAndDeletedAtIsNull(userId)
+                .orElseThrow(() -> new UnauthorizedException("Authenticated user could not be resolved"));
+        return buildTokenResponse(user);
+    }
+
+    private TokenResponse buildTokenResponse(UserEntity user) {
         TokenResponse response = new TokenResponse();
         response.setToken(jwtProvider.generateToken(user.getId(), user.getOrgId()));
         response.setUserId(user.getId());

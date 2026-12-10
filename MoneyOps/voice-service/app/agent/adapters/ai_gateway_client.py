@@ -38,6 +38,7 @@ class AIGatewayClient:
         org_id: str,
         session_id: str,
         conversation_history: Optional[List[Dict]] = None,
+        auth_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Send voice input to AI Gateway for intent classification + action."""
         logger.info(
@@ -46,7 +47,17 @@ class AIGatewayClient:
             user_id=user_id,
             org_id=org_id,
             session_id=session_id,
+            has_auth_token=bool(auth_token),
         )
+
+        if not auth_token:
+            logger.error("ai_gateway_missing_auth_token", session_id=session_id)
+            return {
+                "response_text": "Your voice session has expired. Please end the call and start again.",
+                "intent": "ERROR",
+                "confidence": 0.0,
+                "success": False,
+            }
 
         payload = {
             "user_id": user_id,
@@ -67,7 +78,11 @@ class AIGatewayClient:
             timeout=self.timeout,
         ) as client:
             try:
-                response = await client.post("/api/v1/voice/process", json=payload)
+                response = await client.post(
+                    "/api/v1/voice/process",
+                    json=payload,
+                    headers={"Authorization": f"Bearer {auth_token}"},
+                )
                 response.raise_for_status()
                 result = response.json()
 

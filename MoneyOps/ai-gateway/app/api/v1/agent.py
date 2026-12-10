@@ -2,7 +2,7 @@
 True Multi-Agent Orchestration API - Main brain endpoint
 Provides unified access to all collaborative executor agents.
 """
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, Query
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -37,6 +37,11 @@ class AgentResponseModel(BaseModel):
     agent_type: str = "executor_orchestrator"
     executors_used: Optional[List[str]] = None
     iterations: Optional[int] = None
+    duration_ms: Optional[int] = None
+    execution_time_ms: Optional[int] = None
+    trace_id: Optional[str] = None
+    trace_events: Optional[List[Dict[str, Any]]] = None
+    reasoning: Optional[str] = None
     ui_event: Optional[Dict[str, Any]] = None
     errors: Optional[List[str]] = None
     agents_involved: Optional[List[str]] = None
@@ -49,22 +54,51 @@ class AgentResponseModel(BaseModel):
 
 
 @router.post("/chat", response_model=AgentResponseModel)
-async def chat_with_agent(request: AgentRequest):
+async def chat_with_agent(request: AgentRequest, fastapi_request: Request):
     """
     True agent-native execution endpoint.
     Executors make REAL API calls to complete financial operations.
     """
+    auth_user_id = getattr(fastapi_request.state, "authenticated_user_id", None)
+    auth_org_id = getattr(fastapi_request.state, "authenticated_org_id", None)
+    if not auth_user_id or not auth_org_id:
+        return AgentResponseModel(
+            message="Your workspace is still being set up. Please finish onboarding and try again.",
+            success=False,
+            agent_type="auth_context_missing",
+        )
+
+    if request.user_id and request.user_id != auth_user_id:
+        logger.warning(
+            "agent_chat_user_mismatch",
+            requested_user_id=request.user_id,
+            authenticated_user_id=auth_user_id,
+        )
+    if request.org_id and request.org_id != auth_org_id:
+        logger.warning(
+            "agent_chat_org_mismatch",
+            requested_org_id=request.org_id,
+            authenticated_org_id=auth_org_id,
+        )
+
+    context = {
+        **(request.context or {}),
+        "org_id": auth_org_id,
+        "user_id": auth_user_id,
+        "business_id": request.business_id or "1",
+        "session_id": request.session_id,
+        "channel": (request.context or {}).get("channel", "chat"),
+    }
+    conversation_history = context.get("conversation_history")
+    if not isinstance(conversation_history, list):
+        conversation_history = None
+
     try:
         result = await asyncio.wait_for(
             master_orchestrator.process(
                 user_message=request.message,
-                context={
-                    "org_id": request.org_id,
-                    "user_id": request.user_id,
-                    "business_id": request.business_id or "1",
-                    "session_id": request.session_id,
-                    **(request.context or {}),
-                },
+                context=context,
+                conversation_history=conversation_history,
             ),
             timeout=30.0,  # 30 second timeout
         )
@@ -77,27 +111,34 @@ async def chat_with_agent(request: AgentRequest):
             errors=["Request timed out after 30 seconds"],
         )
     except Exception as e:
-        logger.error("agent_chat_error", error=str(e), session_id=request.session_id)
+        logger.error("agent_chat_error", error=str(e), session_id=request.session_id, exc_info=True)
         return AgentResponseModel(
-            message=f"An error occurred: {str(e)}",
+            message="I hit a problem while handling that request. Please try again.",
             success=False,
             agent_type="error",
-            errors=[str(e)],
         )
+
+    trace = trace_store.get(result.get("trace_id")) if result.get("trace_id") else None
+    trace_events = trace.to_dict().get("events", [])[-20:] if trace else []
 
     return AgentResponseModel(
         message=result["message"],
         success=result["success"],
         agent_type=result.get("agent_type") or "executor_orchestrator",
-        executors_used=[result.get("executor")] if result.get("executor") else [],
+        executors_used=result.get("agents_involved") or ([result.get("executor")] if result.get("executor") else []),
         agents_involved=result.get("agents_involved"),
         delegation_chain=result.get("delegation_chain"),
+        iterations=result.get("iterations", 0),
+        duration_ms=result.get("execution_time_ms"),
+        execution_time_ms=result.get("execution_time_ms"),
+        trace_id=result.get("trace_id"),
+        trace_events=trace_events,
+        reasoning=result.get("reasoning"),
         business_goals=result.get("business_goals"),
         goal_aligned=result.get("goal_aligned"),
         goal_progress_pct=result.get("goal_progress_pct"),
         cross_agent_data=result.get("cross_agent_data"),
         quality=result.get("quality"),
-        iterations=0,
         errors=result.get("errors", []),
         ui_event={
             "type": "execution_result",

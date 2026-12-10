@@ -1,8 +1,32 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
+import { api } from "@/lib/api";
 import { toast } from "sonner";
 
 const SettingsContext = createContext(null);
+
+function createDefaultSettings() {
+    return {
+        profile: null,
+        business: null,
+        notifications: {
+            invoiceDue: true,
+            paymentReceived: true,
+            clientUpdates: false,
+            weeklyReport: true,
+            systemAlerts: true,
+        },
+        security: {
+            clerkManagedAuth: true,
+            teamSecurityCodeConfigured: false,
+            deleteRequiresTeamActionCode: true,
+        },
+        permissions: {
+            canEditBusiness: false,
+            canDeleteAccount: false,
+        },
+    };
+}
 
 export function SettingsProvider({ children }) {
     const { userId, orgId, complete } = useOnboardingStatus();
@@ -18,22 +42,26 @@ export function SettingsProvider({ children }) {
     const fetchSettings = useCallback(async () => {
         if (!userId || !orgId || !complete) return;
         try {
-            const res = await fetch("/api/settings", {
+            const res = await api.get("/api/settings", {
                 headers: {
                     "X-User-Id": userId,
                     "X-Org-Id": orgId,
                 },
             });
-            if (!res.ok) throw new Error("Failed to load settings");
-            const json = await res.json();
-            const data = json.data ?? json;
+            const payload = res.data;
+            const data = payload?.data ?? payload;
             setSettings(data);
             setProfileDraft(data.profile ? { ...data.profile } : null);
             setBusinessDraft(data.business ? { ...data.business } : null);
             setNotificationsDraft(data.notifications ? { ...data.notifications } : null);
         } catch (err) {
-            console.error("Failed to fetch settings:", err);
-            toast.error("Failed to load settings");
+            // Background load must not surface a global error toast.
+            console.warn("Failed to load settings:", err);
+            const fallback = createDefaultSettings();
+            setSettings(fallback);
+            setProfileDraft(null);
+            setBusinessDraft(null);
+            setNotificationsDraft(null);
         } finally {
             setLoading(false);
         }
@@ -54,20 +82,14 @@ export function SettingsProvider({ children }) {
             if (section === "business") body.business = businessDraft;
             if (section === "notifications") body.notifications = notificationsDraft;
 
-            const res = await fetch("/api/settings", {
-                method: "PUT",
+            const res = await api.put("/api/settings", body, {
                 headers: {
-                    "Content-Type": "application/json",
                     "X-User-Id": userId,
                     "X-Org-Id": orgId,
                 },
-                body: JSON.stringify(body),
             });
-            const json = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                throw new Error(json.message || "Failed to update settings");
-            }
-            const data = json.data ?? json;
+            const payload = res.data;
+            const data = payload?.data ?? payload;
             setSettings(data);
             setProfileDraft(data.profile ? { ...data.profile } : null);
             setBusinessDraft(data.business ? { ...data.business } : null);

@@ -130,6 +130,7 @@ export default function SettingsPage() {
 
     const [loading, setLoading] = useState(true);
     const [savingBusiness, setSavingBusiness] = useState(false);
+    const [savingSection, setSavingSection] = useState("");
     const [verificationTier, setVerificationTier] = useState("UNVERIFIED");
     const [verifying, setVerifying] = useState(false);
     const [certFile, setCertFile] = useState(null);
@@ -190,7 +191,7 @@ export default function SettingsPage() {
                 }
             } catch (error) {
                 console.error("Failed to fetch business data:", error);
-                toast.error(error.message || "Failed to load business settings");
+                toast.error("We couldn't load your business settings. Please refresh and try again.");
             } finally {
                 setLoading(false);
             }
@@ -198,6 +199,31 @@ export default function SettingsPage() {
 
         fetchBusinessData();
     }, [user, orgId, userId]);
+
+    useEffect(() => {
+        if (!userId || !orgId) return;
+        const fetchPreferences = async () => {
+            try {
+                const result = await api.get("/api/settings");
+                const data = result.data?.data ?? result.data;
+                if (data?.profile) {
+                    setProfile((prev) => ({
+                        ...prev,
+                        firstName: data.profile.firstName || prev.firstName,
+                        lastName: data.profile.lastName || prev.lastName,
+                        phone: data.profile.phone || prev.phone,
+                        professionalTitle: data.profile.professionalTitle || "",
+                    }));
+                }
+                if (data?.notifications) {
+                    setNotifications((prev) => ({ ...prev, ...data.notifications }));
+                }
+            } catch (error) {
+                console.warn("Failed to load saved preferences:", error);
+            }
+        };
+        fetchPreferences();
+    }, [userId, orgId]);
 
     const updateBusiness = (field, value) => {
         setBusiness((prev) => ({ ...prev, [field]: value }));
@@ -211,7 +237,7 @@ export default function SettingsPage() {
             setVerificationTier("BASIC");
             toast.success("Basic verification complete!");
         } catch (err) {
-            toast.error(err.message);
+            toast.error(err?.message || "We couldn't complete basic verification. Please try again.");
         } finally {
             setVerifying(false);
         }
@@ -224,18 +250,14 @@ export default function SettingsPage() {
         try {
             const formData = new FormData();
             formData.append("file", certFile);
-            const resp = await fetch("/api/org/verify/gst-certificate", {
-                method: "POST",
+            await api.post("/api/org/verify/gst-certificate", formData, {
                 headers: { "X-User-Id": userId },
-                body: formData,
             });
-            const result = await resp.json();
-            if (!resp.ok) throw new Error(result.message || "GST verification failed");
             setVerificationTier("GST_VERIFIED");
             setCertFile(null);
             toast.success("GST certificate verified!");
         } catch (err) {
-            toast.error(err.message);
+            toast.error(err?.message || "We couldn't verify that GST certificate. Please check the file and try again.");
         } finally {
             setVerifying(false);
         }
@@ -267,15 +289,44 @@ export default function SettingsPage() {
 
     const handleSave = async (section) => {
         try {
-            if (section === "Business" && userId) {
+            setSavingSection(section);
+
+            if (section === "Profile") {
+                if (!userId || !orgId) throw new Error("Your organization is still loading. Please try again.");
+                if (!profile.firstName.trim()) throw new Error("First name is required.");
+                await api.put("/api/settings", {
+                    section: "profile",
+                    profile: {
+                        firstName: profile.firstName.trim(),
+                        lastName: profile.lastName.trim(),
+                        phone: profile.phone.trim(),
+                        professionalTitle: profile.professionalTitle.trim(),
+                    },
+                });
+                toast.success("Profile updated");
+                return;
+            }
+
+            if (section === "Notifications") {
+                if (!userId || !orgId) throw new Error("Your organization is still loading. Please try again.");
+                await api.put("/api/settings", {
+                    section: "notifications",
+                    notifications,
+                });
+                toast.success("Notification preferences saved");
+                return;
+            }
+
+            if (section === "Business") {
+                if (!userId) throw new Error("Your account is still loading. Please try again.");
                 const targetId = orgId || business.id;
-                if (!targetId) throw new Error("Organization ID not found");
+                if (!targetId) throw new Error("Finish onboarding before editing business settings.");
 
                 const validationError = validateBusiness();
                 if (validationError) throw new Error(validationError);
 
                 setSavingBusiness(true);
-                const payload = await api.put(`/api/org/${targetId}`, {
+                const response = await api.put(`/api/org/${targetId}`, {
                     legalName: business.legalName,
                         tradingName: business.tradingName,
                         businessType: business.businessType,
@@ -308,8 +359,8 @@ export default function SettingsPage() {
                         preferredLanguage: business.preferredLanguage,
                 });
                 toast.success("Business settings saved");
-                if (payload?.data) {
-                    const data = payload.data;
+                const data = response?.data?.data ?? response?.data;
+                if (data) {
                     setBusiness((prev) => ({
                         ...prev,
                         id: data.id || prev.id,
@@ -320,11 +371,11 @@ export default function SettingsPage() {
                 return;
             }
 
-            toast.success(`${section} settings saved`);
         } catch (error) {
-            toast.error(error.message);
+            toast.error(error.message || "We couldn't save those settings. Please try again.");
         } finally {
             setSavingBusiness(false);
+            setSavingSection("");
         }
     };
 
@@ -362,10 +413,10 @@ export default function SettingsPage() {
                             {[
                                 { label: "First Name", id: "settings-first-name", field: "firstName" },
                                 { label: "Last Name", id: "settings-last-name", field: "lastName" },
-                                { label: "Email", id: "settings-email", field: "email", type: "email" },
+                                { label: "Email", id: "settings-email", field: "email", type: "email", readOnly: true },
                                 { label: "Phone", id: "settings-phone", field: "phone", type: "tel" },
                                 { label: "Professional Title", id: "settings-title", field: "professionalTitle", colSpan: true },
-                            ].map(({ label, id, field, type, colSpan }) => (
+                            ].map(({ label, id, field, type, colSpan, readOnly }) => (
                                 <div key={id} className={`grid gap-2 ${colSpan ? "md:col-span-2" : ""}`}>
                                     <label htmlFor={id} className="text-sm font-medium text-[#A0A0A0]">{label}</label>
                                     <input
@@ -373,14 +424,17 @@ export default function SettingsPage() {
                                         type={type || "text"}
                                         value={profile[field]}
                                         onChange={(e) => setProfile((prev) => ({ ...prev, [field]: e.target.value }))}
-                                        style={inputStyle}
+                                        style={{ ...inputStyle, opacity: readOnly ? 0.7 : 1, cursor: readOnly ? "not-allowed" : "text" }}
+                                        readOnly={readOnly}
+                                        title={readOnly ? "Managed by your sign-in provider" : undefined}
                                     />
                                 </div>
                             ))}
                         </div>
+                        <p className="mt-3 text-xs text-[#777]">Email is managed by your sign-in provider.</p>
                         <div className="mt-6 flex justify-end">
-                            <button onClick={() => handleSave("Profile")} className="mo-btn-primary flex items-center gap-2">
-                                <Save className="h-4 w-4" /> Save Profile
+                            <button onClick={() => handleSave("Profile")} disabled={savingSection === "Profile"} className="mo-btn-primary flex items-center gap-2">
+                                <Save className="h-4 w-4" /> {savingSection === "Profile" ? "Saving..." : "Save Profile"}
                             </button>
                         </div>
                     </div>
@@ -633,8 +687,8 @@ export default function SettingsPage() {
                             })}
                         </div>
                         <div className="mt-6 flex justify-end">
-                            <button onClick={() => handleSave("Notifications")} className="mo-btn-primary flex items-center gap-2">
-                                <Save className="h-4 w-4" /> Save Preferences
+                            <button onClick={() => handleSave("Notifications")} disabled={savingSection === "Notifications"} className="mo-btn-primary flex items-center gap-2">
+                                <Save className="h-4 w-4" /> {savingSection === "Notifications" ? "Saving..." : "Save Preferences"}
                             </button>
                         </div>
                     </div>

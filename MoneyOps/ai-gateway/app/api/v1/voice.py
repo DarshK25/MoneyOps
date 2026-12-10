@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from typing import Dict, Any, List, Optional
 from enum import Enum
 from dataclasses import dataclass, field
+import json
 import time
 import uuid
 import traceback
@@ -17,6 +18,7 @@ from app.utils.logger import get_logger
 from app.config import settings
 from app.adapters.backend_adapter import normalize_business_id
 from app.state.session_manager import session_manager
+from app.middleware.jwt_auth import extract_token_from_header
 
 try:
     from livekit.api.access_token import AccessToken, VideoGrants
@@ -47,9 +49,11 @@ class VoiceDialogResponseRequest(BaseModel):
 
 @router.get("/voice/token")
 async def get_voice_token(
+    fastapi_request: Request,
     user_id: str = "user",
     org_id: Optional[str] = None,
     room_name: Optional[str] = None,
+    metadata: Optional[str] = None,
 ):
     """Generate a LiveKit access token for voice chat."""
     try:
@@ -59,14 +63,51 @@ async def get_voice_token(
         if not settings.LIVEKIT_API_KEY or not settings.LIVEKIT_API_SECRET:
             raise HTTPException(status_code=500, detail="LiveKit credentials missing")
 
-        actual_room = room_name or f"voice-{user_id}-{str(uuid.uuid4())[:8]}"
+        auth_user_id = getattr(fastapi_request.state, "authenticated_user_id", None)
+        auth_org_id = getattr(fastapi_request.state, "authenticated_org_id", None)
+        auth_token = extract_token_from_header(
+            fastapi_request.headers.get("Authorization")
+        )
+        if not auth_user_id or not auth_token:
+            raise HTTPException(status_code=401, detail="Authentication required")
+
+        if user_id and user_id != auth_user_id:
+            logger.warning(
+                "voice_token_user_mismatch",
+                requested_user_id=user_id,
+                authenticated_user_id=auth_user_id,
+            )
+        if org_id and auth_org_id and org_id != auth_org_id:
+            logger.warning(
+                "voice_token_org_mismatch",
+                requested_org_id=org_id,
+                authenticated_org_id=auth_org_id,
+            )
+
+        user_name = "User"
+        if metadata:
+            try:
+                requested_meta = json.loads(metadata)
+                if isinstance(requested_meta, dict):
+                    user_name = str(requested_meta.get("user_name") or "User")[:80]
+            except Exception:
+                logger.warning("voice_token_metadata_ignored")
+
+        actual_room = room_name or f"voice-{auth_user_id}-{str(uuid.uuid4())[:8]}"
+        room_metadata = json.dumps(
+            {
+                "user_id": auth_user_id,
+                "org_id": auth_org_id or "default",
+                "room": actual_room,
+                "user_name": user_name,
+                "auth_token": auth_token,
+            }
+        )
 
         token = (
             AccessToken(settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET)
-            .with_identity(user_id)
-            .with_metadata(
-                f'{{"user_id":"{user_id}","org_id":"{org_id or "default"}","room":"{actual_room}"}}'
-            )
+            .with_identity(auth_user_id)
+            .with_metadata(room_metadata)
             .with_grants(VideoGrants(room_join=True, room=actual_room))
         )
 
@@ -75,9 +116,11 @@ async def get_voice_token(
             "url": settings.LIVEKIT_URL,
             "room_name": actual_room,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("token_generation_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Could not start the voice session")
 
 
 @router.post("/voice/process")
@@ -87,6 +130,33 @@ async def process_voice(request: VoiceProcessRequest, fastapi_request: Request):
     Routes directly to moneyops_agent via voice_processor — no classify/extract/route.
     """
     try:
+        auth_user_id = getattr(fastapi_request.state, "authenticated_user_id", None)
+        auth_org_id = getattr(fastapi_request.state, "authenticated_org_id", None)
+        if not auth_user_id:
+            return {
+                "response_text": "Your session has expired. Please restart the call.",
+                "intent": "ERROR",
+                "success": False,
+                "stage": "FAILED",
+                "needs_more_info": False,
+            }
+
+        if request.user_id and request.user_id != auth_user_id:
+            logger.warning(
+                "voice_process_user_mismatch",
+                requested_user_id=request.user_id,
+                authenticated_user_id=auth_user_id,
+            )
+        if request.org_id and auth_org_id and request.org_id != auth_org_id:
+            logger.warning(
+                "voice_process_org_mismatch",
+                requested_org_id=request.org_id,
+                authenticated_org_id=auth_org_id,
+            )
+
+        request.user_id = auth_user_id
+        request.org_id = auth_org_id
+
         logger.info("voice_process_start", 
                     session_id=request.session_id, 
                     user_id=request.user_id,
@@ -136,9 +206,10 @@ async def process_voice(request: VoiceProcessRequest, fastapi_request: Request):
         # Extract info from result
         response_text = result.get("response_text", "")
         tool_called = result.get("tool_called", "")
+        needs_more_info = bool(result.get("needs_more_info", False))
         
         # Determine stage based on result
-        stage = "EXECUTED"
+        stage = "COLLECTING" if needs_more_info else "EXECUTED"
         if not result.get("success", True):
             stage = "FAILED"
         
@@ -160,7 +231,11 @@ async def process_voice(request: VoiceProcessRequest, fastapi_request: Request):
             "get_overdue_action_plan": "OVERDUE_PLAN",
             "get_financial_summary": "FINANCIAL_SUMMARY",
         }
-        intent = TOOL_TO_INTENT.get(tool_called, "INTELLIGENT_QUERY")
+        intent = (
+            TOOL_TO_INTENT.get(tool_called)
+            or result.get("intent")
+            or "INTELLIGENT_QUERY"
+        )
 
         logger.info("voice_process_complete",
                     session_id=request.session_id,
@@ -176,7 +251,7 @@ async def process_voice(request: VoiceProcessRequest, fastapi_request: Request):
             "success": result.get("success", True),
             "stage": stage,
             "tool_called": tool_called,
-            "needs_more_info": False,
+            "needs_more_info": needs_more_info,
             "raw_response": result.get("raw_response", ""),
             "ui_event": result.get("ui_event"),
         }
@@ -196,7 +271,7 @@ async def process_voice(request: VoiceProcessRequest, fastapi_request: Request):
         
         # Always return 200 even on errors — returning 500 causes voice service to retry
         return {
-            "response_text": f"I hit a snag on that request: {error_preview}. Please try again.",
+            "response_text": "I hit a snag on that request. Please try again.",
             "success": False,
             "intent": "ERROR",
             "confidence": 0.0,

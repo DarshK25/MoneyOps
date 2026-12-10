@@ -56,12 +56,20 @@ public class InvoiceController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false, name = "client_name") String clientName,
             @RequestParam(required = false, name = "clientId") String clientId,
+            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         String orgId = OrgContext.getOrgId();
         if (orgId == null) return ResponseEntity.ok(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
-        Page<InvoiceDto> invoices = invoiceService.searchInvoices(orgId, status, clientName, clientId, page, size);
+        Page<InvoiceDto> invoices = invoiceService.searchInvoices(orgId, status, clientName, clientId, search, page, size);
         return ResponseEntity.ok(invoices);
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<com.moneyops.invoices.dto.InvoiceSummaryDto> getInvoiceSummary() {
+        String orgId = OrgContext.getOrgId();
+        if (orgId == null) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(invoiceService.getInvoiceSummary(orgId));
     }
 
     @GetMapping("/{id}")

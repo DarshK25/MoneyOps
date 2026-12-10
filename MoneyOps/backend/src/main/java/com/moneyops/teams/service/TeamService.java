@@ -1,9 +1,14 @@
 package com.moneyops.teams.service;
 
+import com.moneyops.auth.dto.TokenResponse;
+import com.moneyops.auth.service.AuthService;
 import com.moneyops.invites.TeamInvite;
 import com.moneyops.invites.TeamInviteRepository;
+import com.moneyops.jpa.entity.OrganizationEntity;
+import com.moneyops.jpa.entity.UserEntity;
+import com.moneyops.jpa.repository.OrganizationJpaRepository;
+import com.moneyops.jpa.repository.UserJpaRepository;
 import com.moneyops.organizations.dto.BusinessOrganizationDto;
-import com.moneyops.organizations.entity.BusinessOrganization;
 import com.moneyops.organizations.mapper.OrganizationMapper;
 import com.moneyops.organizations.repository.BusinessOrganizationRepository;
 import com.moneyops.security.team.TeamSecurityCodeService;
@@ -14,8 +19,6 @@ import com.moneyops.shared.exceptions.ValidationException;
 import com.moneyops.shared.utils.OrgContext;
 import com.moneyops.teams.dto.InviteDTO;
 import com.moneyops.teams.dto.TeamMemberDTO;
-import com.moneyops.users.entity.User;
-import com.moneyops.users.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +38,9 @@ public class TeamService {
 
     private static final Set<String> MANAGEABLE_ROLES = Set.of("ADMIN", "MANAGER", "STAFF", "VIEWER");
 
-    private final UserRepository userRepository;
+    private final UserJpaRepository userJpaRepository;
+    private final OrganizationJpaRepository organizationJpaRepository;
+    private final AuthService authService;
     private final BusinessOrganizationRepository businessOrganizationRepository;
     private final OrganizationMapper organizationMapper;
     private final InviteService inviteService;
@@ -43,12 +48,12 @@ public class TeamService {
     private final TeamSecurityCodeService teamSecurityCodeService;
 
     public List<TeamMemberDTO> getMembers(String fallbackOrgId) {
-        User currentUser = resolveCurrentUser();
+        UserEntity currentUser = resolveCurrentUser();
         String orgId = resolveOrgId(currentUser, fallbackOrgId);
 
         List<TeamMemberDTO> members = new ArrayList<>();
 
-        userRepository.findAllByOrgIdAndDeletedAtIsNull(orgId).stream()
+        userJpaRepository.findByOrgIdAndDeletedAtIsNull(orgId).stream()
                 .map(this::toTeamMemberDto)
                 .forEach(members::add);
 
@@ -82,15 +87,15 @@ public class TeamService {
     }
 
     public BusinessOrganizationDto getOrganization() {
-        User currentUser = resolveCurrentUser();
+        UserEntity currentUser = resolveCurrentUser();
         String orgId = resolveOrgId(currentUser, null);
-        BusinessOrganization organization = businessOrganizationRepository.findByIdAndDeletedAtIsNull(orgId)
+        return businessOrganizationRepository.findByIdAndDeletedAtIsNull(orgId)
+                .map(organizationMapper::toDto)
                 .orElseThrow(() -> new NotFoundException("Organization", orgId));
-        return organizationMapper.toDto(organization);
     }
 
     public InviteDTO inviteMember(InviteDTO request) {
-        User currentUser = resolveCurrentUser();
+        UserEntity currentUser = resolveCurrentUser();
         String orgId = resolveOrgId(currentUser, null);
         assertCanManageMembers(currentUser);
 
@@ -109,7 +114,7 @@ public class TeamService {
         teamSecurityCodeService.assertTeamActionCodeValid(orgId, request.getTeamActionCode());
 
         String normalizedEmail = request.getEmail().trim();
-        boolean existingMember = userRepository.findAllByOrgIdAndDeletedAtIsNull(orgId).stream()
+        boolean existingMember = userJpaRepository.findByOrgIdAndDeletedAtIsNull(orgId).stream()
                 .anyMatch(user -> user.getEmail() != null && user.getEmail().equalsIgnoreCase(normalizedEmail));
 
         if (existingMember) {
@@ -121,7 +126,7 @@ public class TeamService {
 
     @Transactional
     public TeamMemberDTO updateMemberRole(String memberId, String requestedRole) {
-        User currentUser = resolveCurrentUser();
+        UserEntity currentUser = resolveCurrentUser();
         String orgId = resolveOrgId(currentUser, null);
         assertCanManageMembers(currentUser);
 
@@ -129,60 +134,89 @@ public class TeamService {
             throw new ValidationException(List.of("Role is required"));
         }
 
-        User targetUser = userRepository.findByIdAndOrgIdAndDeletedAtIsNull(memberId, orgId)
+        UserEntity targetUser = userJpaRepository.findByIdAndOrgIdAndDeletedAtIsNull(memberId, orgId)
                 .orElseThrow(() -> new NotFoundException("User", memberId));
 
         if (currentUser.getId().equals(targetUser.getId())) {
             throw new ValidationException("You cannot change your own role from this screen.");
         }
-        if (targetUser.getRole() == User.Role.OWNER) {
+        if ("OWNER".equalsIgnoreCase(targetUser.getRole())) {
             throw new ForbiddenException("The owner role cannot be changed here.");
         }
 
         String normalizedRole = requestedRole.trim().toUpperCase(Locale.ROOT);
         validateRoleForManager(currentUser, normalizedRole);
 
-        targetUser.setRole(User.Role.valueOf(normalizedRole));
+        targetUser.setRole(normalizedRole);
         targetUser.setUpdatedBy(currentUser.getId());
-        userRepository.save(targetUser);
+        userJpaRepository.save(targetUser);
 
         return toTeamMemberDto(targetUser);
     }
 
     @Transactional
     public void removeMember(String memberId) {
-        User currentUser = resolveCurrentUser();
+        UserEntity currentUser = resolveCurrentUser();
         String orgId = resolveOrgId(currentUser, null);
         assertCanManageMembers(currentUser);
 
-        User targetUser = userRepository.findByIdAndOrgIdAndDeletedAtIsNull(memberId, orgId)
+        UserEntity targetUser = userJpaRepository.findByIdAndOrgIdAndDeletedAtIsNull(memberId, orgId)
                 .orElseThrow(() -> new NotFoundException("User", memberId));
 
         if (currentUser.getId().equals(targetUser.getId())) {
             throw new ValidationException("You cannot remove yourself from the organization.");
         }
-        if (targetUser.getRole() == User.Role.OWNER) {
+        if ("OWNER".equalsIgnoreCase(targetUser.getRole())) {
             throw new ForbiddenException("The owner cannot be removed from this screen.");
         }
 
-        targetUser.setStatus(User.Status.DISABLED);
+        targetUser.setStatus("DISABLED");
         targetUser.setDeletedAt(LocalDateTime.now());
         targetUser.setUpdatedBy(currentUser.getId());
-        userRepository.save(targetUser);
+        userJpaRepository.save(targetUser);
     }
 
-    private User resolveCurrentUser() {
+    @Transactional
+    public TokenResponse acceptInvite(String token) {
+        UserEntity currentUser = resolveCurrentUser();
+        TeamInvite invite = teamInviteRepository.findByToken(token)
+                .orElseThrow(() -> new NotFoundException("Invite", token));
+
+        if (!"PENDING".equalsIgnoreCase(invite.getStatus())) {
+            throw new ValidationException("This invitation has already been used.");
+        }
+        if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(Instant.now())) {
+            invite.setStatus("EXPIRED");
+            teamInviteRepository.save(invite);
+            throw new ValidationException("This invitation has expired.");
+        }
+        if (currentUser.getEmail() == null || !currentUser.getEmail().equalsIgnoreCase(invite.getEmail())) {
+            throw new ForbiddenException("This invitation was sent to a different email address.");
+        }
+
+        currentUser.setOrgId(invite.getOrgId());
+        currentUser.setRole(invite.getRole());
+        currentUser.setStatus("ACTIVE");
+        currentUser.setOnboardingComplete(true);
+        userJpaRepository.save(currentUser);
+
+        invite.setStatus("ACCEPTED");
+        teamInviteRepository.save(invite);
+
+        return authService.tokenForUser(currentUser.getId());
+    }
+
+    private UserEntity resolveCurrentUser() {
         String contextUserId = OrgContext.getUserId();
         if (contextUserId == null || contextUserId.isBlank()) {
             throw new UnauthorizedException("Missing user context");
         }
 
-        return userRepository.findByIdAndDeletedAtIsNull(contextUserId)
-                .or(() -> userRepository.findByClerkIdAndDeletedAtIsNull(contextUserId))
+        return userJpaRepository.findByIdAndDeletedAtIsNull(contextUserId)
                 .orElseThrow(() -> new UnauthorizedException("Authenticated user could not be resolved"));
     }
 
-    private String resolveOrgId(User currentUser, String fallbackOrgId) {
+    private String resolveOrgId(UserEntity currentUser, String fallbackOrgId) {
         String contextOrgId = trimToNull(OrgContext.getOrgId());
         if (contextOrgId != null) {
             assertOrgAccess(currentUser, contextOrgId);
@@ -203,40 +237,40 @@ public class TeamService {
         throw new UnauthorizedException("Missing organization context");
     }
 
-    private void assertOrgAccess(User currentUser, String orgId) {
+    private void assertOrgAccess(UserEntity currentUser, String orgId) {
         if (orgId.equals(currentUser.getOrgId())) {
             return;
         }
 
-        businessOrganizationRepository.findByIdAndCreatedByAndDeletedAtIsNull(orgId, currentUser.getId())
+        organizationJpaRepository.findByIdAndCreatedByAndDeletedAtIsNull(orgId, currentUser.getId())
                 .orElseThrow(() -> new ForbiddenException("You do not have access to this organization."));
     }
 
-    private void assertCanManageMembers(User currentUser) {
-        if (currentUser.getStatus() != User.Status.ACTIVE) {
+    private void assertCanManageMembers(UserEntity currentUser) {
+        if (!"ACTIVE".equalsIgnoreCase(currentUser.getStatus())) {
             throw new UnauthorizedException("Only active members can manage the team.");
         }
-        if (currentUser.getRole() != User.Role.OWNER && currentUser.getRole() != User.Role.ADMIN) {
+        if (!"OWNER".equalsIgnoreCase(currentUser.getRole()) && !"ADMIN".equalsIgnoreCase(currentUser.getRole())) {
             throw new ForbiddenException("Only owners and admins can manage the team.");
         }
     }
 
-    private void validateRoleForManager(User currentUser, String requestedRole) {
+    private void validateRoleForManager(UserEntity currentUser, String requestedRole) {
         if (!MANAGEABLE_ROLES.contains(requestedRole)) {
             throw new ValidationException("Unsupported team role: " + requestedRole);
         }
-        if (currentUser.getRole() == User.Role.ADMIN && "ADMIN".equals(requestedRole)) {
+        if ("ADMIN".equalsIgnoreCase(currentUser.getRole()) && "ADMIN".equals(requestedRole)) {
             throw new ForbiddenException("Admins cannot grant the admin role.");
         }
     }
 
-    private TeamMemberDTO toTeamMemberDto(User user) {
+    private TeamMemberDTO toTeamMemberDto(UserEntity user) {
         return TeamMemberDTO.builder()
                 .id(user.getId())
                 .name(user.getName())
                 .email(user.getEmail())
-                .role(user.getRole().name())
-                .status(user.getStatus().name())
+                .role(user.getRole())
+                .status(user.getStatus())
                 .joinedAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
                 .pendingInvite(false)
