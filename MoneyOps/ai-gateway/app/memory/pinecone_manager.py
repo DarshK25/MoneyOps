@@ -33,15 +33,30 @@ class PineconeManager:
     def __init__(self, api_key: Optional[str] = None,
                  index_name: Optional[str] = None,
                  host: Optional[str] = None):
-        self.pc = Pinecone(api_key=api_key or PINECONE_API_KEY)
+        self.pc = None
+        self.index = None
+        self.enabled = False
         self.index_name = index_name or PINECONE_INDEX_NAME
         self.host = host or PINECONE_HOST
-        self._ensure_index_exists()
-        self.index = self.pc.Index(self.index_name, host=self.host)
-        logger.info("pinecone_initialized", index=self.index_name)
+
+        resolved_key = api_key or PINECONE_API_KEY
+        if not resolved_key:
+            logger.warning("pinecone_disabled", reason="missing_api_key")
+            return
+
+        try:
+            self.pc = Pinecone(api_key=resolved_key)
+            self._ensure_index_exists()
+            self.index = self.pc.Index(self.index_name, host=self.host)
+            self.enabled = True
+            logger.info("pinecone_initialized", index=self.index_name)
+        except Exception as e:
+            logger.warning("pinecone_disabled", reason=str(e))
 
     def _ensure_index_exists(self):
         """Create index if it doesn't exist"""
+        if self.pc is None:
+            return
         try:
             existing_indexes = [idx.name for idx in self.pc.list_indexes()]
             
@@ -71,6 +86,8 @@ class PineconeManager:
         Pinecone auto-generates embeddings using llama-text-embed-v2.
         Metadata values must be strings, numbers, booleans, or lists of strings.
         """
+        if not self.enabled or self.index is None:
+            return False
         try:
             record: Dict[str, Any] = {
                 "id": record_id,
@@ -109,6 +126,8 @@ class PineconeManager:
         """
         if not records:
             return True
+        if not self.enabled or self.index is None:
+            return False
         try:
             self.index.upsert_records(namespace=namespace, records=records)
             logger.info("memory_batch_stored", namespace=namespace, count=len(records))
@@ -128,6 +147,8 @@ class PineconeManager:
         Search memory using semantic similarity.
         Pinecone auto-converts query to vector using llama-text-embed-v2.
         """
+        if not self.enabled or self.index is None:
+            return []
         try:
             search_kwargs = {
                 "namespace": namespace,

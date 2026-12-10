@@ -126,6 +126,9 @@ class HtmlLoader(DocumentLoader):
         return [_doc(text.strip(), _strip_ext(filename), self)]
 
 
+HTMLLoader = HtmlLoader
+
+
 class JsonLoader(DocumentLoader):
     """Best for: .json — each top-level item becomes one document (faq sets)."""
 

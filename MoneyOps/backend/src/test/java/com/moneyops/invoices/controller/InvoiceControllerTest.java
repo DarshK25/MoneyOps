@@ -62,6 +62,9 @@ public class InvoiceControllerTest {
     private JwtProvider jwtProvider;
 
     @MockBean
+    private com.moneyops.auth.security.InMemoryAuthorizationRequestRepository authorizationRequestRepository;
+
+    @MockBean
     private AuthEntryPoint authEntryPoint;
 
     @MockBean
