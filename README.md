@@ -3,7 +3,7 @@
 > **Autonomous finance co-pilot for Indian SMEs** combining a **Voice-to-Action LiveKit pipeline**, **collaborative multi-agent AI orchestrator with visual analytics**, **smart bank statement CSV auto-categorization**, **GST/ITC compliance tracking**, and **B2B market & lead intelligence** — live in production on Vercel & Render.
 
 [![Live Demo](https://img.shields.io/badge/Live_App-moneyops--app.vercel.app-4CBB17?style=for-the-badge)](https://moneyops-app.vercel.app)
-[![Demo Workspace](https://img.shields.io/badge/Demo_Account-recruiter%40moneyops.in-0EA5E9?style=for-the-badge)](#-try-the-live-demo-recruiter--evaluator-guide)
+[![Demo Workspace](https://img.shields.io/badge/Demo_Account-demo%40moneyops.in-0EA5E9?style=for-the-badge)](#-try-the-live-demo-evaluator-guide)
 [![Backend](https://img.shields.io/badge/Spring_Boot_3.2-Java_17-6DB33F?style=for-the-badge)](#architecture-overview)
 [![AI Gateway](https://img.shields.io/badge/FastAPI-Multi--Agent_OS-009688?style=for-the-badge)](#multi-agent-intelligence--visual-outputs)
 
@@ -30,16 +30,19 @@
 
 ---
 
-### 2. Collaborative Multi-Agent Chat with Visual Outputs & Clean Execution Trace
+### 2. Collaborative Multi-Agent Chat, Recharts Visuals & Clean Trace (Desktop + Mobile)
 
-Unlike raw text bots, MoneyOps Orchestrator Chat loads the user's **complete workspace context in parallel** (org profile, clients, invoices, transactions, calculated 5-factor Business Health Score, compliance status, and live web intelligence), collaborates across **FinanceOps**, **Collections**, **Compliance**, and **Growth** executors, and renders interactive **Recharts visual cards** beside a clean per-agent timing trace.
+Unlike raw text bots, MoneyOps Orchestrator Chat loads the user's **complete workspace context in parallel** (org profile, clients, invoices, transactions, calculated 5-factor Business Health Score, compliance status, and live web intelligence), collaborates across **FinanceOps**, **Collections**, **Compliance**, and **Growth** executors, and renders interactive **Recharts visual cards** (KPI snapshot cards, 5-factor health breakdown bars, Revenue vs Expenses bar chart, Expense Breakdown donut chart, and Top Clients Billed vs Collected grouped bar chart) beside a clean per-agent timing trace on desktop and mobile drawer overlays.
 
 ![AI Chat Visual Intelligence Clip](docs/assets/clips/demo-ai-chat-visuals.gif)
 
+![Top Clients and Expense Breakdown Charts](docs/assets/screenshots/08-ai-chat-clients-donut.png)
+
 <details>
-<summary>View High-Resolution Screenshot — AI Orchestrator Visuals & Trace</summary>
+<summary>View High-Resolution Screenshots — Health Breakdown, Recharts Visuals & Mobile Responsive Chat</summary>
 
 ![Orchestrator Chat Visuals](docs/assets/screenshots/04-ai-chat-visuals.png)
+![Mobile Orchestrator Chat](docs/assets/screenshots/07-ai-chat-mobile.png)
 
 </details>
 
@@ -75,15 +78,15 @@ Instead of generic headlines, Market Research Intelligence builds dynamic search
 
 ---
 
-## Try the Live Demo (Recruiter / Evaluator Guide)
+## Try the Live Demo (Evaluator Guide)
 
-No account setup or manual seeding required. On **Sign In** or **Sign Up**, click **"Enter Demo Workspace"** (or sign in using the public credentials below):
+No account setup or manual seeding required. On **Sign In** or **Sign Up**, click **"Enter Demo Workspace"** (or sign in using the public demo credentials below):
 
-- **Email:** `recruiter@moneyops.in`
+- **Email:** `demo@moneyops.in`
 - **Password:** `MoneyOps@2026`
-- **Notice:** Actions performed inside this shared demo workspace (`VoltNest Energy Solutions Pvt. Ltd.`) are recorded.
+- **Notice:** Actions performed inside this shared demo workspace (`VoltNest Energy Solutions Pvt. Ltd.`) are recorded, and starter visual chat history persists seamlessly across sessions.
 
-![One-Click Recruiter Demo Access](docs/assets/screenshots/02-demo-signup.png)
+![One-Click Demo Access with Dark Laser Grid Sign In](docs/assets/screenshots/02-demo-signin-lasers.png)
 
 ### Seeded Business Universe & Expected AI Outcomes
 

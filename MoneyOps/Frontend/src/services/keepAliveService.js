@@ -62,7 +62,7 @@ class KeepAliveService {
      */
     async pingService(service) {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
+        const timeout = setTimeout(() => controller.abort(), 45000);
 
         try {
             const response = await fetch(service.url, {
@@ -125,6 +125,11 @@ class KeepAliveService {
             .map(r => r.value.name);
 
         return coldServices;
+    }
+
+    warmupCore() {
+        const core = SERVICES.filter((s) => s.name === 'backend' || s.name === 'api-gateway' || s.name === 'ai-gateway');
+        Promise.allSettled(core.map((service) => this.pingService(service))).catch(() => {});
     }
 
     /**

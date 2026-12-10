@@ -41,7 +41,8 @@ import java.util.UUID;
 @Slf4j
 public class DemoDataSeeder implements ApplicationRunner {
 
-    public static final String DEMO_EMAIL = "recruiter@moneyops.in";
+    public static final String DEMO_EMAIL = "demo@moneyops.in";
+    public static final String LEGACY_DEMO_EMAIL = "recruiter@moneyops.in";
     public static final String DEMO_PASSWORD = "MoneyOps@2026";
     public static final String DEMO_USER_ID = "00000000-0000-4000-8000-000000000101";
     public static final String DEMO_ORG_ID = "00000000-0000-4000-8000-000000000201";
@@ -66,8 +67,15 @@ public class DemoDataSeeder implements ApplicationRunner {
 
     @Transactional
     public UserEntity ensureDemoAccountSeeded() {
-        Optional<UserEntity> existingUserOpt = userJpaRepository.findByEmailAndDeletedAtIsNull(DEMO_EMAIL);
+        Optional<UserEntity> existingUserOpt = userJpaRepository.findByEmailAndDeletedAtIsNull(DEMO_EMAIL)
+                .or(() -> userJpaRepository.findById(DEMO_USER_ID).filter(u -> u.getDeletedAt() == null))
+                .or(() -> userJpaRepository.findByEmailAndDeletedAtIsNull(LEGACY_DEMO_EMAIL));
         UserEntity user = existingUserOpt.orElseGet(this::createDemoUser);
+        if (!DEMO_EMAIL.equalsIgnoreCase(user.getEmail())) {
+            user.setEmail(DEMO_EMAIL);
+            user.setUpdatedAt(LocalDateTime.now());
+            user = userJpaRepository.save(user);
+        }
 
         String orgId = user.getOrgId() != null ? user.getOrgId() : DEMO_ORG_ID;
         final String demoUserId = user.getId();
@@ -83,9 +91,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             user = userJpaRepository.save(user);
         }
 
-        if (clientStore.findAllByOrgId(org.getId()).isEmpty()
-                || invoiceStore.findAllByOrgId(org.getId()).isEmpty()
-                || transactionStore.findAllByOrgId(org.getId()).isEmpty()) {
+        if (invoiceStore.countByOrgId(org.getId()) == 0) {
             seedWorkspaceRecords(org.getId(), user.getId());
         }
 

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useUser } from "@/contexts/AuthContext";
 import {
+  Activity,
   ArrowLeft,
   ArrowUp,
   Bot,
@@ -30,7 +31,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DEMO_ORG_ID,
   deleteChatSession,
+  ensureDemoStarterSessions,
   listChatSessions,
   loadChatPreferences,
   migrateChatSessions,
@@ -286,9 +289,13 @@ export default function OrchestratorChatPage() {
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 768 : true
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activityOpen, setActivityOpen] = useState(true);
+  const [activityOpen, setActivityOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+  );
   const [businessSnapshot, setBusinessSnapshot] = useState(null);
   const [preferences, setPreferences] = useState({
     tone: "concise",
@@ -315,7 +322,14 @@ export default function OrchestratorChatPage() {
       "global",
     ].filter(Boolean))];
 
-    const storedSessions = migrateChatSessions(storageScope, legacyScopes);
+    const migratedSessions = migrateChatSessions(storageScope, legacyScopes);
+    const isDemoWorkspace =
+      internalOrgId === DEMO_ORG_ID ||
+      user?.email === "demo@moneyops.in" ||
+      user?.email === "recruiter@moneyops.in" ||
+      (typeof window !== "undefined" && window.localStorage.getItem("moneyops_demo_session") === "true");
+    const seededSessions = ensureDemoStarterSessions(storageScope, { isDemo: isDemoWorkspace });
+    const storedSessions = seededSessions.length ? seededSessions : migratedSessions;
     setSessions(storedSessions);
     setActiveSessionId((current) =>
       storedSessions.find((session) => session.id === current)?.id || storedSessions[0]?.id || null
@@ -660,100 +674,146 @@ export default function OrchestratorChatPage() {
   }
 
   return (
-    <div className="h-screen overflow-hidden bg-[#0B0B0B] text-white">
-      <div className="flex h-screen">
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#0B0B0B] text-white">
+      <div className="relative flex h-[100dvh] w-full overflow-hidden">
         {sidebarOpen && (
-          <aside className="flex h-screen w-full max-w-[320px] flex-col border-r border-[#2A2A2A] bg-[#111111]">
-            <div className="flex items-center justify-between border-b border-[#2A2A2A] px-4 py-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#A0A0A0]">Chat Workspace</p>
-                <h1 className="mt-1 text-lg font-semibold text-white">Browser History</h1>
-              </div>
-              <button onClick={handleNewConversation} className="rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white">
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-2 overflow-y-auto p-3">
-              {sessions.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#2A2A2A] p-4 text-sm text-[#A0A0A0]">
-                  No saved chats in this browser yet. Start the first one from the composer. Chats are stored locally on this device.
+          <>
+            <div
+              className="fixed inset-0 z-30 bg-black/65 md:hidden"
+              onClick={() => setSidebarOpen(false)}
+            />
+            <aside className="flex h-full w-[86vw] max-w-[320px] flex-none flex-col border-r border-[#2A2A2A] bg-[#111111] max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#2A2A2A] px-4 py-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#A0A0A0]">Chat Workspace</p>
+                  <h1 className="mt-1 text-lg font-semibold text-white">Browser History</h1>
                 </div>
-              ) : (
-                sessions.map((session) => (
-                  <div
-                    key={session.id}
-                    className={`rounded-xl border p-3 transition-all ${
-                      activeSessionId === session.id ? "border-[#4CBB1740] bg-[#4CBB1710]" : "border-[#2A2A2A] bg-[#151515]"
-                    }`}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      handleNewConversation();
+                      if (typeof window !== "undefined" && window.innerWidth < 768) setSidebarOpen(false);
+                    }}
+                    className="rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white"
+                    title="New conversation"
                   >
-                    <button onClick={() => setActiveSessionId(session.id)} className="w-full text-left">
-                      <div className="flex items-center gap-2">
-                        <MessageSquare className="h-4 w-4 text-[#4CBB17]" />
-                        <p className="truncate text-sm font-semibold text-white">{session.title}</p>
-                      </div>
-                      <p className="mt-2 text-xs text-[#A0A0A0]">{formatDateTime(session.updatedAt)}</p>
-                      <p className="mt-1 text-xs text-[#A0A0A0]">{session.messages?.length || 0} messages</p>
-                    </button>
-                    <div className="mt-3 flex justify-end">
-                      <button
-                        onClick={() => handleDeleteConversation(session.id)}
-                        className="rounded-md p-1.5 text-[#A0A0A0] transition-colors hover:bg-[#1F1F1F] hover:text-[#CD1C18]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+                    <Plus className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => setSidebarOpen(false)}
+                    className="rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white md:hidden"
+                    aria-label="Close history sidebar"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
 
-            <div className="border-t border-[#2A2A2A] p-3">
-              <button
-                onClick={() => setSettingsOpen(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#151515] px-3 py-2 text-sm text-[#A0A0A0] transition-colors hover:text-white"
-              >
-                <Settings2 className="h-4 w-4" />
-                Settings
-              </button>
-            </div>
-          </aside>
+              <div className="flex-1 space-y-2 overflow-y-auto p-3">
+                {sessions.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#2A2A2A] p-4 text-sm text-[#A0A0A0]">
+                    No saved chats in this browser yet. Start the first one from the composer. Chats are stored locally on this device.
+                  </div>
+                ) : (
+                  sessions.map((session) => (
+                    <div
+                      key={session.id}
+                      className={`rounded-xl border p-3 transition-all ${
+                        activeSessionId === session.id ? "border-[#4CBB1740] bg-[#4CBB1710]" : "border-[#2A2A2A] bg-[#151515]"
+                      }`}
+                    >
+                      <button
+                        onClick={() => {
+                          setActiveSessionId(session.id);
+                          if (typeof window !== "undefined" && window.innerWidth < 768) setSidebarOpen(false);
+                        }}
+                        className="w-full text-left"
+                      >
+                        <div className="flex items-center gap-2">
+                          <MessageSquare className="h-4 w-4 flex-none text-[#4CBB17]" />
+                          <p className="truncate text-sm font-semibold text-white">{session.title}</p>
+                        </div>
+                        <p className="mt-2 text-xs text-[#A0A0A0]">{formatDateTime(session.updatedAt)}</p>
+                        <p className="mt-1 text-xs text-[#A0A0A0]">{session.messages?.length || 0} messages</p>
+                      </button>
+                      <div className="mt-3 flex justify-end">
+                        <button
+                          onClick={() => handleDeleteConversation(session.id)}
+                          className="rounded-md p-1.5 text-[#A0A0A0] transition-colors hover:bg-[#1F1F1F] hover:text-[#CD1C18]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="border-t border-[#2A2A2A] p-3">
+                <button
+                  onClick={() => setSettingsOpen(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#151515] px-3 py-2 text-sm text-[#A0A0A0] transition-colors hover:text-white"
+                >
+                  <Settings2 className="h-4 w-4" />
+                  Settings
+                </button>
+              </div>
+            </aside>
+          </>
         )}
 
-        <main className="flex h-screen min-w-0 flex-1 flex-col">
-          <div className="flex items-center justify-between border-b border-[#2A2A2A] px-5 py-4">
-            <div className="flex items-center gap-3">
+        <main className="flex h-full min-w-0 flex-1 flex-col">
+          <div className="flex items-center justify-between gap-2 border-b border-[#2A2A2A] px-3 py-3 sm:px-5 sm:py-4">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <button
                 onClick={() => navigate("/agent")}
-
-                className="rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white"
+                className="flex-none rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white"
+                aria-label="Back to Agent Hub"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
               <button
                 onClick={() => setSidebarOpen((current) => !current)}
-                className="rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white"
+                className="flex-none rounded-lg border border-[#2A2A2A] p-2 text-[#A0A0A0] transition-colors hover:text-white"
+                aria-label="Toggle chat history"
               >
                 <PanelLeft className="h-4 w-4" />
               </button>
-              <div>
-                <h2 className="text-lg font-semibold text-white">Orchestrator Chat</h2>
-                <p className="text-sm text-[#A0A0A0]">Chat with your MoneyOps assistant. History is saved in this browser on this device.</p>
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-semibold text-white sm:text-lg">Orchestrator Chat</h2>
+                <p className="hidden text-xs text-[#A0A0A0] sm:block sm:text-sm">Chat with your MoneyOps assistant. History is saved in this browser on this device.</p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="max-w-[320px] truncate rounded-full border border-[#4CBB1740] bg-[#4CBB1710] px-3 py-1 text-xs text-[#4CBB17]">
+            <div className="flex flex-none items-center gap-2">
+              <div className="hidden max-w-[260px] truncate rounded-full border border-[#4CBB1740] bg-[#4CBB1710] px-3 py-1 text-xs text-[#4CBB17] md:block">
                 {activeSession ? activeSession.title : "No active conversation"}
               </div>
+              <button
+                type="button"
+                onClick={() => setActivityOpen((current) => !current)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  activityOpen
+                    ? "border-[#4CBB1740] bg-[#4CBB1715] text-[#4CBB17]"
+                    : "border-[#2A2A2A] text-[#A0A0A0] hover:text-white"
+                }`}
+              >
+                <Activity className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Trace</span>
+                {activityFeed.length > 0 && (
+                  <span className="rounded bg-[#1F1F1F] px-1.5 py-0.5 text-[10px] text-white">
+                    {activityFeed.length}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1 overflow-hidden">
             <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div className="flex-1 overflow-y-auto px-5 py-5">
+              <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-5">
                 <div className="mx-auto flex w-full max-w-4xl flex-col gap-1 pb-6">
                 {!activeSession || activeSession.messages.length === 0 ? (
-                  <div className="flex h-full min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#2A2A2A] bg-[#111111] text-center">
+                  <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#2A2A2A] bg-[#111111] p-6 text-center sm:min-h-[360px]">
                     <Bot className="mb-3 h-10 w-10 text-[#2A2A2A]" />
                     <p className="text-sm text-[#A0A0A0]">Start a conversation here for chat-based orchestrator actions.</p>
                   </div>
@@ -764,11 +824,11 @@ export default function OrchestratorChatPage() {
                     return (
                       <div
                         key={message.id}
-                        className={`flex border-b border-[#161616] py-5 ${isUser ? "justify-end" : "justify-start"}`}
+                        className={`flex border-b border-[#161616] py-4 sm:py-5 ${isUser ? "justify-end" : "justify-start"}`}
                       >
                         <div
-                          className={`max-w-[760px] px-1 ${
-                            isUser ? "text-white" : isError ? "text-[#FCA5A5]" : "text-[#E6E6E6]"
+                          className={`w-full min-w-0 max-w-full px-1 md:max-w-[760px] ${
+                            isUser ? "md:w-auto text-white" : isError ? "text-[#FCA5A5]" : "text-[#E6E6E6]"
                           }`}
                         >
                           <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A7A7A]">
@@ -822,7 +882,7 @@ export default function OrchestratorChatPage() {
                 </div>
               </div>
 
-              <div className="border-t border-[#161616] bg-[linear-gradient(180deg,rgba(11,11,11,0.2),#0B0B0B_22%)] px-5 pb-5 pt-3">
+              <div className="border-t border-[#161616] bg-[linear-gradient(180deg,rgba(11,11,11,0.2),#0B0B0B_22%)] px-3 pb-3 pt-2 sm:px-5 sm:pb-5 sm:pt-3">
                 <div className="mx-auto w-full max-w-4xl rounded-[28px] border border-[#2A2A2A] bg-[#111111] p-3 shadow-[0_-10px_40px_rgba(0,0,0,0.35)]">
                   <textarea
                     ref={textareaRef}
@@ -859,7 +919,12 @@ export default function OrchestratorChatPage() {
             </section>
 
             {activityOpen && (
-              <aside className="hidden h-full w-[340px] flex-col border-l border-[#2A2A2A] bg-[#101010] lg:flex">
+              <>
+                <div
+                  className="fixed inset-0 z-30 bg-black/65 lg:hidden"
+                  onClick={() => setActivityOpen(false)}
+                />
+                <aside className="flex h-full w-[88vw] max-w-[340px] flex-none flex-col border-l border-[#2A2A2A] bg-[#101010] max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:shadow-2xl">
                 <div className="border-b border-[#1D1D1D] px-4 py-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -915,6 +980,7 @@ export default function OrchestratorChatPage() {
                   )}
                 </div>
               </aside>
+              </>
             )}
           </div>
         </main>

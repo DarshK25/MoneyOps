@@ -703,9 +703,32 @@ public class InvoiceService {
     }
 
     private List<InvoiceDto> populateClientDetails(List<Invoice> invoices, String orgId) {
-        return invoices.stream()
-                .map(this::populateClientDetails)
-                .collect(Collectors.toList());
+        if (invoices == null || invoices.isEmpty()) {
+            return List.of();
+        }
+        boolean needsLookup = invoices.stream()
+                .anyMatch(inv -> (inv.getClientName() == null || inv.getClientName().isBlank()) && inv.getClientId() != null);
+        Map<String, com.moneyops.clients.entity.Client> clientMap = needsLookup
+                ? clientStore.findAllByOrgId(orgId).stream()
+                        .filter(c -> c.getId() != null)
+                        .collect(Collectors.toMap(com.moneyops.clients.entity.Client::getId, c -> c, (a, b) -> a))
+                : Map.of();
+
+        return invoices.stream().map(invoice -> {
+            InvoiceDto dto = invoiceMapper.toDto(invoice);
+            if (dto.getClientName() == null && invoice.getClientId() != null) {
+                com.moneyops.clients.entity.Client client = clientMap.get(invoice.getClientId());
+                if (client != null) {
+                    dto.setClientName(client.getName());
+                    dto.setClientEmail(client.getEmail());
+                    dto.setClientCompany(client.getCompany());
+                    dto.setClientPhone(client.getPhoneNumber());
+                } else {
+                    dto.setClientName("Unknown Client (Orphan)");
+                }
+            }
+            return dto;
+        }).collect(Collectors.toList());
     }
 
     private String getOrganizationDisplayName(String orgId) {

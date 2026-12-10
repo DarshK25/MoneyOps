@@ -31,6 +31,7 @@ export default function DashboardLayout() {
     const { pathname } = useLocation();
     const { user } = useUser();
     const isDemoMode =
+        user?.email === "demo@moneyops.in" ||
         user?.email === "recruiter@moneyops.in" ||
         (typeof window !== "undefined" && localStorage.getItem("moneyops_demo_session") === "true");
     const pageTitle = Object.entries(PAGE_TITLES).find(([key]) => pathname.startsWith(key))?.[1] ?? "Dashboard";
@@ -66,8 +67,8 @@ export default function DashboardLayout() {
                 </header>
 
                 {/* Page content */}
-                <div className="flex flex-1 flex-col bg-black min-h-screen">
-                    <div className="p-6 max-w-[1200px] w-full mx-auto">
+                <div className="flex flex-1 flex-col bg-black min-h-screen min-w-0 overflow-x-hidden">
+                    <div className="p-3 sm:p-5 lg:p-6 max-w-[1200px] w-full mx-auto min-w-0">
                         <Outlet />
                     </div>
                 </div>

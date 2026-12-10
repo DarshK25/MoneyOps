@@ -45,7 +45,10 @@ export default function TeamsPage() {
         try {
             if (!internalOrgId) return;
 
-            const memData = await api.get("/api/users", { orgId: internalOrgId });
+            const [memData, result] = await Promise.all([
+                api.get("/api/users", { orgId: internalOrgId }),
+                api.get(`/api/org/${internalOrgId}`),
+            ]);
             const membersList = Array.isArray(memData) ? memData : (memData?.data?.content || memData?.content || memData?.data || []);
             setMembers(membersList);
 
@@ -54,8 +57,7 @@ export default function TeamsPage() {
                 setCurrentUserRole(currentUser.role);
             }
 
-            const result = await api.get(`/api/org/${internalOrgId}`);
-            const orgData = result.data;
+            const orgData = result.data || {};
             setOrgName(orgData.legalName || "Organization");
             setTeamCodeConfigured(Boolean(orgData.teamSecurityCodeConfigured));
         } catch (error) {

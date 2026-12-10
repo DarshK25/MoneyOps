@@ -2,7 +2,7 @@
 
 AI-powered financial operations platform for Indian SMEs featuring collaborative multi-agent automation, real-time LiveKit voice orchestration, visual AI analytics, multi-bank CSV auto-categorization, and GST/TDS compliance intelligence.
 
-> For the top-level product overview, recruiter demo walkthrough, and animated feature clips, see [`../README.md`](../README.md).
+> For the top-level product overview, live demo credentials (`demo@moneyops.in`), and animated feature clips, see [`../README.md`](../README.md).
 
 ---
 
@@ -52,7 +52,7 @@ flowchart TB
 
 | Feature | Endpoints & Files | Description |
 | :--- | :--- | :--- |
-| **One-Click Recruiter Demo** | `POST /api/auth/demo-login`<br/>`DemoDataSeeder.java` | Idempotently seeds `recruiter@moneyops.in` (`MoneyOps@2026`) + **VoltNest Energy Solutions Pvt. Ltd.** with clients, invoices, transactions, and compliance state |
+| **One-Click Demo Account** | `POST /api/auth/demo-login`<br/>`DemoDataSeeder.java` | Idempotently seeds `demo@moneyops.in` (`MoneyOps@2026`) + **VoltNest Energy Solutions Pvt. Ltd.** with clients, invoices, transactions, and compliance state |
 | **Multi-Agent Workspace Context & Visuals** | `POST /api/v1/agent/chat`<br/>`workspace_context.py`<br/>`VisualResponseRenderer.jsx` | Loads full org data in parallel, computes a 5-factor Business Health Score (0–100), runs collaborating executors, returns Recharts visuals + clean `trace_summary` |
 | **Bank Statement CSV Importer** | `POST /api/v1/agent/categorize-transactions`<br/>`POST /api/transactions/bulk-import`<br/>`csvStatementParser.js` | Parses HDFC / ICICI / SBI / Axis / Kotak / generic CSVs client-side, categorizes rows via rules + Groq LLM, previews/edits inline, deduplicates into PostgreSQL |
 | **Org-Aware Market & Lead Agent** | `GET /api/v1/market/intelligence`<br/>`market_intelligence_service.py` | Dynamically builds industry/geography search queries, caches for 30 min, falls back via DuckDuckGo, and generates scored B2B Lead Cards |

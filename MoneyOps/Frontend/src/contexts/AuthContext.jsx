@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, prefetchWorkspaceData } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 
 const AuthContext = createContext(null);
@@ -16,6 +16,9 @@ export function AuthProvider({ children }) {
     if (storedUser && storedToken) {
       setUser(storedUser);
       setIsSignedIn(true);
+      if (storedUser.orgId && storedUser.id) {
+        prefetchWorkspaceData(storedUser.orgId, storedUser.id);
+      }
     } else {
       // Clean up stale data if either is missing
       authClient.clearAuth();
@@ -64,18 +67,28 @@ export function AuthProvider({ children }) {
   };
 
   const demoSignIn = async () => {
-    try {
-      const { data: body } = await api.post('/api/auth/demo-login');
-      const payload = body?.data || body;
-      if (!payload?.token || !payload?.userId) {
-        return { success: false, error: 'Demo session could not be initialized.' };
+    const maxAttempts = 4;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const { data: body } = await api.post('/api/auth/demo-login', undefined, { timeoutMs: 45000 });
+        const payload = body?.data || body;
+        if (!payload?.token || !payload?.userId) {
+          return { success: false, error: 'Demo session could not be initialized.' };
+        }
+        localStorage.setItem('moneyops_demo_session', 'true');
+        return applySession(payload);
+      } catch (error) {
+        const status = error?.response?.status;
+        const isTransient = !status || status >= 502 || error?.name === 'AbortError';
+        if (isTransient && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 3000));
+          continue;
+        }
+        console.error('Demo sign in error:', error);
+        return { success: false, error: error.message || 'Failed to launch demo workspace' };
       }
-      localStorage.setItem('moneyops_demo_session', 'true');
-      return applySession(payload);
-    } catch (error) {
-      console.error('Demo sign in error:', error);
-      return { success: false, error: error.message || 'Failed to launch demo workspace' };
     }
+    return { success: false, error: 'Server is still waking up. Please try again in a moment.' };
   };
 
   const refreshUser = async () => {
@@ -125,6 +138,9 @@ export function AuthProvider({ children }) {
     authClient.setAuth(formattedUser, session.token);
     setUser(formattedUser);
     setIsSignedIn(true);
+    if (formattedUser.orgId && formattedUser.id) {
+      prefetchWorkspaceData(formattedUser.orgId, formattedUser.id);
+    }
     return { success: true, user: formattedUser };
   };
 

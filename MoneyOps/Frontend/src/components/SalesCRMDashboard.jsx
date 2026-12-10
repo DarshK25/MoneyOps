@@ -59,32 +59,22 @@ export function SalesCRMDashboard({ businessId, onRefresh }) {
     async function fetchCRMData() {
         setLoading(true);
         try {
-            const [clientPages, invoicesRes, metricsRes, revenueRes] = await Promise.all([
-                // Query each status explicitly so we never silently drop inactive/suspended clients.
-                Promise.all(CLIENT_STATUSES.map(status =>
-                    api.get("/api/clients", { status, size: 1000 }).catch(() => null)
-                )),
+            const [clientsRes, invoicesRes, metricsRes, revenueRes] = await Promise.all([
+                api.get("/api/clients", { size: 1000 }).catch(() => null),
                 api.get("/api/invoices", { size: 1000 }).catch(() => null),
                 api.get("/api/finance-intelligence/metrics", { businessId }).catch(() => null),
                 api.get("/api/finance-intelligence/client-revenue-summary", { businessId, limit: 1000 }).catch(() => null),
             ]);
 
-            const merged = new Map();
-            let serverTotal = 0;
-            let inactiveServerTotal = 0;
-            clientPages.forEach((res, index) => {
-                const page = toArrayPage(res);
-                page.items.forEach((client) => {
-                    const key = client.id ?? client.email ?? `${index}-${merged.size}`;
-                    if (!merged.has(key)) merged.set(key, client);
-                });
-                if (page.totalElements > 0) serverTotal += page.totalElements;
-                if (CLIENT_STATUSES[index] !== "ACTIVE") inactiveServerTotal += page.totalElements;
-            });
+            const clientPage = toArrayPage(clientsRes);
+            const mergedClients = clientPage.items;
+            const serverTotal = clientPage.totalElements || mergedClients.length;
+            const inactiveServerTotal = mergedClients.filter(
+                c => String(c.status || "").toUpperCase() !== "ACTIVE"
+            ).length;
 
-            const mergedClients = Array.from(merged.values());
             setClients(mergedClients);
-            setClientTotal(serverTotal || mergedClients.length);
+            setClientTotal(serverTotal);
             setInactiveTotal(inactiveServerTotal);
             setInvoices(toArrayPage(invoicesRes).items);
             setMetricsData(unwrap(metricsRes));

@@ -225,7 +225,7 @@ export function VoiceCallAgent({ agentType = "orchestrator" }) {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 24, scale: 0.96 }}
                 transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
-                className="fixed bottom-6 right-6 w-[300px] shadow-2xl z-50 rounded-2xl overflow-hidden"
+                className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-[min(calc(100vw-2rem),300px)] shadow-2xl z-50 rounded-2xl overflow-hidden"
                 style={{
                     backgroundColor: "var(--voice-bg, #111111)",
                     border: "1px solid rgba(255,255,255,0.1)",

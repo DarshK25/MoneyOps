@@ -59,14 +59,14 @@ export function VisualResponseRenderer({ visuals }) {
 
         if (block.type === "kpi_grid" && Array.isArray(block.items)) {
           return (
-            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-4">
+            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-3 sm:p-4 overflow-hidden min-w-0">
               {block.title && (
                 <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#A0A0A0]">
                   <Sparkles className="h-3.5 w-3.5 text-[#4CBB17]" />
                   {block.title}
                 </p>
               )}
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 {block.items.map((item, idx) => {
                   const tone = TONE_CLASSES[item.tone] || TONE_CLASSES.emerald;
                   return (
@@ -86,7 +86,7 @@ export function VisualResponseRenderer({ visuals }) {
           const score = Number(block.score || 0);
           const scoreColor = score >= 75 ? "#4CBB17" : score >= 50 ? "#F59E0B" : "#CD1C18";
           return (
-            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-4">
+            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-3 sm:p-4 overflow-hidden min-w-0">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4" style={{ color: scoreColor }} />
@@ -130,7 +130,7 @@ export function VisualResponseRenderer({ visuals }) {
         if (block.type === "bar_chart" && Array.isArray(block.data) && block.data.length > 0) {
           const series = Array.isArray(block.series) ? block.series : [];
           return (
-            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-4">
+            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-3 sm:p-4 overflow-hidden min-w-0">
               {block.title && (
                 <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#D0D0D0]">
                   <TrendingUp className="h-3.5 w-3.5 text-[#60A5FA]" />
@@ -169,7 +169,7 @@ export function VisualResponseRenderer({ visuals }) {
           const chartRows = block.data.filter((d) => Number(d.value || 0) > 0);
           if (!chartRows.length) return null;
           return (
-            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-4">
+            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-3 sm:p-4 overflow-hidden min-w-0">
               {block.title && (
                 <p className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#D0D0D0]">
                   {block.title}
@@ -213,7 +213,7 @@ export function VisualResponseRenderer({ visuals }) {
 
         if (block.type === "lead_cards" && Array.isArray(block.items) && block.items.length > 0) {
           return (
-            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-4">
+            <div key={index} className="rounded-2xl border border-[#242424] bg-[#101010] p-3 sm:p-4 overflow-hidden min-w-0">
               {block.title && (
                 <p className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#4CBB17]">
                   {block.title}

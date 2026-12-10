@@ -353,7 +353,7 @@ export function SignIn({ redirectUrl = "/" }) {
                 Test / Demo Account
               </span>
               <span className="text-[11px] font-mono text-white/75 select-all">
-                recruiter@moneyops.in / MoneyOps@2026
+                demo@moneyops.in / MoneyOps@2026
               </span>
             </div>
             <p className="text-[11px] text-[#FCD34D]">

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation, useNavigate } from "react-router-dom";
+import keepAliveService from "@/services/keepAliveService";
 
 export default function SignUpPage() {
     const { signUp, demoSignIn } = useAuth();
@@ -13,6 +14,10 @@ export default function SignUpPage() {
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     const [demoLoading, setDemoLoading] = useState(false);
+
+    useEffect(() => {
+        keepAliveService.warmupCore();
+    }, []);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -84,7 +89,7 @@ export default function SignUpPage() {
                     </button>
                 </form>
 
-                {/* Recruiter & Visitor Demo Credentials */}
+                {/* Demo Workspace Credentials */}
                 <div className="border border-emerald-200 bg-emerald-50/70 rounded-lg p-4 space-y-2.5">
                     <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
@@ -95,7 +100,7 @@ export default function SignUpPage() {
                         </span>
                     </div>
                     <div className="text-xs text-gray-700 space-y-1 bg-white rounded border border-emerald-100 p-2.5">
-                        <p><span className="font-medium">Email:</span> <code className="select-all font-mono">recruiter@moneyops.in</code></p>
+                        <p><span className="font-medium">Email:</span> <code className="select-all font-mono">demo@moneyops.in</code></p>
                         <p><span className="font-medium">Password:</span> <code className="select-all font-mono">MoneyOps@2026</code></p>
                     </div>
                     <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">

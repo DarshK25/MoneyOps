@@ -76,14 +76,13 @@ class Settings(BaseSettings):
     ELEVENLABS_TTS_MODEL: str = "eleven_flash_v2_5"
     ELEVENLABS_VOICE_ID: str = "EXAVITQu4vr4xnSDxMaL"
 
-    # VAD (Voice Activity Detection) — tuned for natural conversation
-    # min_speech_duration LOW  → picks up speech quickly (no missed start-of-turn)
-    VAD_MIN_SPEECH_DURATION: float = 0.18  # seconds — avoid triggering on very short noise bursts
-    VAD_MIN_SILENCE_DURATION: float = 0.45  # seconds — slightly longer to reduce chopped utterances
-    # activation_threshold: confidence level needed to declare speech activity (0.0–1.0)
-    VAD_ACTIVATION_THRESHOLD: float = 0.65  # stricter to suppress background noise
+    # VAD (Voice Activity Detection) — tuned for browser WebRTC mics
+    # Threshold 0.35 catches quiet/normal speech without dropping initial syllables.
+    VAD_MIN_SPEECH_DURATION: float = 0.08  # seconds
+    VAD_MIN_SILENCE_DURATION: float = 0.55  # seconds
+    VAD_ACTIVATION_THRESHOLD: float = 0.35  # balanced for browser AGC mics
     # How long (seconds) the agent waits after end-of-speech before processing
-    TURN_DETECTION_DELAY: float = 0.55      # seconds
+    TURN_DETECTION_DELAY: float = 0.45      # seconds
 
     @property
     def is_production(self) -> bool:

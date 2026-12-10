@@ -13,6 +13,7 @@ The LLM in AgentSession is required by the framework but is effectively
 bypassed: we intercept UserInputTranscribedEvent before it reaches the LLM.
 """
 import asyncio
+import gc
 import json
 import re
 import threading
@@ -103,6 +104,24 @@ _health_state = {
 # Worker-boot health server (owned by the boot thread in main()).
 # Per-job entrypoint() reuses it instead of rebinding the same port.
 _health_runner: Optional[Any] = None
+_startup_checks_done = False
+_cached_vad: Optional[Any] = None
+_vad_lock = threading.Lock()
+
+
+def _get_vad():
+    """Return a single cached Silero VAD instance across calls to avoid ONNX RAM bloat."""
+    global _cached_vad
+    if _cached_vad is None:
+        with _vad_lock:
+            if _cached_vad is None:
+                _cached_vad = silero.VAD.load(
+                    min_speech_duration=settings.VAD_MIN_SPEECH_DURATION,
+                    min_silence_duration=settings.VAD_MIN_SILENCE_DURATION,
+                    activation_threshold=settings.VAD_ACTIVATION_THRESHOLD,
+                    force_cpu=True,
+                )
+    return _cached_vad
 
 async def _run_health_server():
     """Run a lightweight aiohttp health check server on the configured port."""
@@ -213,11 +232,12 @@ async def _ensure_health_server():
     return await _run_health_server()
 
 
-async def _run_startup_checks():
-    """Run all startup health checks and warm up providers"""
-    global _health_state
-    
-    # Check AI Gateway connectivity
+async def _run_startup_checks(stt=None, tts=None):
+    """Run lightweight startup connectivity checks without re-allocating duplicate SDK clients."""
+    global _health_state, _startup_checks_done
+    if _startup_checks_done:
+        return
+
     try:
         import httpx
         async with httpx.AsyncClient(timeout=5.0) as client:
@@ -226,8 +246,7 @@ async def _run_startup_checks():
     except Exception as e:
         logger.warning("ai_gateway_health_check_failed", error=str(e))
         _health_state["ai_gateway_reachable"] = False
-    
-    # Check LiveKit connectivity
+
     try:
         import httpx
         async with httpx.AsyncClient(timeout=5.0) as client:
@@ -236,28 +255,14 @@ async def _run_startup_checks():
     except Exception as e:
         logger.warning("livekit_health_check_failed", error=str(e))
         _health_state["livekit_reachable"] = False
-    
-    # Pre-warm STT and TTS providers
-    try:
-        from app.agent.entrypoint import _create_stt, _create_tts
-        logger.info("warming_stt_provider")
-        stt = _create_stt()
+
+    if stt is not None or _health_state["stt_ready"]:
         _health_state["stt_ready"] = True
         _health_state["stt_provider"] = settings.STT_PROVIDER or "auto"
-        logger.info("stt_provider_warmed", provider=_health_state["stt_provider"])
-    except Exception as e:
-        logger.error("stt_warmup_failed", error=str(e))
-        _health_state["stt_ready"] = False
-    
-    try:
-        logger.info("warming_tts_provider")
-        tts = _create_tts()
+    if tts is not None or _health_state["tts_ready"]:
         _health_state["tts_ready"] = True
         _health_state["tts_provider"] = settings.TTS_PROVIDER or "auto"
-        logger.info("tts_provider_warmed", provider=_health_state["tts_provider"])
-    except Exception as e:
-        logger.error("tts_warmup_failed", error=str(e))
-        _health_state["tts_ready"] = False
+    _startup_checks_done = True
 
 
 # ── Bug 8: Premature Confirmation Guard ───────────────────────────────────────
@@ -311,18 +316,17 @@ def sanitize_for_voice(text: str) -> str:
 async def entrypoint(ctx: JobContext):
     logger.info("voice_session_starting", room=ctx.room.name)
 
-    # Start health check server (worker boot already owns :8003 - reuse it)
+    # Connect to the LiveKit room quickly; run lightweight startup checks only once
     await _ensure_health_server()
-    
-    # Run startup checks
-    await _run_startup_checks()
+    stt = ctx.proc.userdata.get("stt") or _create_stt()
+    tts = ctx.proc.userdata.get("tts") or _create_tts()
+    vad = ctx.proc.userdata.get("vad") or _get_vad()
+    await _run_startup_checks(stt=stt, tts=tts)
 
     # Connect to the LiveKit room
     await ctx.connect()
 
     # Wait for the frontend user to join so we can read their metadata.
-    # The agent worker dispatches BEFORE the user connects, so without this wait
-    # ctx.room.remote_participants is always empty → user_id/org_id = "unknown".
     await _wait_for_participant(ctx, timeout=15.0)
 
     # Extract user/org identifiers from room or participant metadata
@@ -336,22 +340,11 @@ async def entrypoint(ctx: JobContext):
     session_id = str(uuid.uuid4())
     conversation_history: list = []
 
-    # ── Build STT, TTS ──────────────────────────────────────────────────
-    # Reuse prewarmed plugins if available
-    stt = ctx.proc.userdata.get("stt") or _create_stt()
-    tts = ctx.proc.userdata.get("tts") or _create_tts()
-
-    # AgentSession handles audio processing (STT, TTS, VAD).
-    # Since all AI reasoning is in the Gateway, we don't provide an Agent or LLM here
-    # to avoid automated double-responses and hallucinations.
+    # AgentSession handles audio processing (STT, TTS, VAD) reusing singleton VAD/STT/TTS.
     session = AgentSession(
         stt=stt,
         tts=tts,
-        vad=silero.VAD.load(
-            min_speech_duration=settings.VAD_MIN_SPEECH_DURATION,
-            min_silence_duration=settings.VAD_MIN_SILENCE_DURATION,
-            activation_threshold=settings.VAD_ACTIVATION_THRESHOLD,
-        ),
+        vad=vad,
     )
 
     # ── Speech handler: intercept transcriptions before they hit the LLM ─────
@@ -374,13 +367,15 @@ async def entrypoint(ctx: JobContext):
         complete_short_words = {
             "yes", "no", "ok", "okay", "correct", "wrong", "sure",
             "cancel", "stop", "confirmed", "proceed", "done",
+            "hey", "hi", "hello", "help", "status", "summary",
+            "invoices", "clients", "transactions", "revenue", "balance",
         }
         if t in complete_short_words:
             return False
 
         words = t.split()
         if len(words) <= 1:
-            return True
+            return len(t) < 3
 
         trailing_connectors = {"and", "or", "but", "for", "to", "of", "with"}
         if len(words) <= 3 and words[-1] in trailing_connectors:
@@ -390,7 +385,7 @@ async def entrypoint(ctx: JobContext):
 
     async def _flush_long_term_buffer():
         """If no continuation comes, process what we have."""
-        await asyncio.sleep(2.0)
+        await asyncio.sleep(1.0)
         if long_term_buffer:
             combined = " ".join(long_term_buffer)
             long_term_buffer.clear()
@@ -549,8 +544,9 @@ async def entrypoint(ctx: JobContext):
         if len(text.strip()) < 2:
             return
 
-        # If confidence is too low, we trigger a "re-ask" directly
-        if confidence < 0.7:
+        # Only block truly unintelligible noise bursts when the provider sends low confidence;
+        # never discard normal WebRTC speech or transcripts without confidence scores.
+        if 0 < confidence < 0.30:
             logger.warning("stt_confidence_low_blocking", text=text, confidence=confidence)
             asyncio.create_task(session.say("I didn't quite catch that. Could you repeat?"))
             return
@@ -593,6 +589,26 @@ async def entrypoint(ctx: JobContext):
     except RuntimeError as e:
         logger.warning("failed_to_say_greeting_session_closing", error=str(e))
     logger.info("voice_session_live", room=ctx.room.name, session_id=session_id)
+
+    async def _cleanup_session(_reason: str = ""):
+        nonlocal debounce_task, flush_task
+        if debounce_task and not debounce_task.done():
+            debounce_task.cancel()
+        if flush_task and not flush_task.done():
+            flush_task.cancel()
+        transcript_buffer.clear()
+        long_term_buffer.clear()
+        pending_follow_ups.clear()
+        conversation_history.clear()
+        try:
+            if hasattr(session, "aclose"):
+                await session.aclose()
+        except Exception:
+            pass
+        gc.collect()
+        logger.info("voice_session_cleaned_up", session_id=session_id)
+
+    ctx.add_shutdown_callback(_cleanup_session)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -864,10 +880,16 @@ def _build_stt_provider(provider: str):
 
 
 def prewarm(proc: JobProcess):
-    """Pre-initialize heavy plugins to avoid AssignmentTimeoutError."""
+    """Pre-initialize heavy plugins once per process to keep RAM flat under 512MB."""
     logger.info("prewarming_worker_plugins")
+    proc.userdata["vad"] = _get_vad()
     proc.userdata["stt"] = _create_stt()
     proc.userdata["tts"] = _create_tts()
+    _health_state["stt_ready"] = proc.userdata["stt"] is not None
+    _health_state["tts_ready"] = proc.userdata["tts"] is not None
+    _health_state["stt_provider"] = settings.STT_PROVIDER or "auto"
+    _health_state["tts_provider"] = settings.TTS_PROVIDER or "auto"
+    gc.collect()
 
 
 # ── Entry ─────────────────────────────────────────────────────────────────────
@@ -936,8 +958,8 @@ def main():
             job_executor_type=JobExecutorType.THREAD,
             num_idle_processes=0,
             initialize_process_timeout=60,
-            job_memory_warn_mb=300,
-            job_memory_limit_mb=400,
+            job_memory_warn_mb=260,
+            job_memory_limit_mb=360,
         )
     )
 
