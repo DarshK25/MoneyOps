@@ -22,9 +22,9 @@
 
 ---
 
-## Interactive Feature Showcase (Real Captured UI)
+## Interactive Feature Showcase 
 
-### 1. End-to-End Platform Walkthrough (3.8s Clip)
+### 1. End-to-End Platform Walkthrough
 
 ![MoneyOps Platform Tour](docs/assets/clips/demo-platform-tour.gif)
 
