@@ -159,6 +159,10 @@ class JsonLoader(DocumentLoader):
         return docs
 
 
+JSONLoader = JsonLoader
+PDFLoader = PdfLoader
+
+
 def _decode_text(content: bytes) -> str:
     if isinstance(content, str):
         return content
