@@ -96,11 +96,18 @@ class ApiClient {
     }
 
     if (response.status === 401 && !url.includes('/auth/')) {
-      authClient.clearAuth();
-      if (typeof window !== "undefined") {
-        window.location.href = "/auth/sign-in";
+      const message = data?.message || data?.error || "Unauthorized";
+      // A missing/mismatched org is a workspace-context error, not an invalid
+      // session. Clearing auth here made the dashboard log users out while
+      // their token was still valid.
+      const isWorkspaceContextError = /organization|org[-_ ]?id|workspace/i.test(message);
+      if (!isWorkspaceContextError) {
+        authClient.clearAuth();
+        if (typeof window !== "undefined") {
+          window.location.href = "/auth/sign-in";
+        }
       }
-      throw new Error(data.message || data.error || "Unauthorized");
+      throw new Error(message);
     }
 
     if (!response.ok) {

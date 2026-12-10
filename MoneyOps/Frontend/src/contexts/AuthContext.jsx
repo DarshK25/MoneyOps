@@ -64,19 +64,24 @@ export function AuthProvider({ children }) {
 
   const refreshUser = async () => {
     try {
-      const { data: body } = await api.get('/api/users/me');
+      // Ask the backend for a token rebuilt from the current DB user record.
+      // Onboarding adds an org after signup, and the original JWT has no
+      // orgId claim, so reusing the old token breaks services that only read
+      // the JWT (the AI gateway rejects the org header and the client logs out).
+      const { data: body } = await api.post('/api/auth/refresh');
       const payload = body?.data || body;
-      const token = authClient.getToken();
-      if (!token || !payload?.id) return { success: false };
+      if (!payload?.token || !payload?.userId) {
+        return { success: false, error: 'The server did not return a refreshed session.' };
+      }
       const formattedUser = {
-        id: payload.id,
+        id: payload.userId,
         email: payload.email,
         fullName: payload.name || payload.fullName,
         firstName: payload.firstName || payload.name?.split(' ')[0],
         orgId: payload.orgId || null,
         primaryEmailAddress: { emailAddress: payload.email }
       };
-      authClient.setAuth(formattedUser, token);
+      authClient.setAuth(formattedUser, payload.token);
       setUser(formattedUser);
       return { success: true, user: formattedUser };
     } catch (error) {

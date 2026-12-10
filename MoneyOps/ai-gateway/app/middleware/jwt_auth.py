@@ -56,10 +56,13 @@ def validate_jwt_and_extract_claims(token: str) -> dict:
     
     try:
         # Decode and verify JWT
+        # Accept the whole HMAC family. The backend used to let JJWT pick
+        # HS512 for long secrets; pinning only HS256 here invalidated every
+        # production token and caused the dashboard to sign users out.
         claims = jwt.decode(
             token,
             settings.JWT_SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITHM],
+            algorithms=["HS256", "HS384", "HS512"],
             options={
                 "verify_signature": True,
                 "verify_exp": True,

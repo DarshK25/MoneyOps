@@ -42,7 +42,9 @@ public class JwtProvider {
                 .subject(userId)
                 .issuedAt(now)
                 .expiration(expiryDate)
-                .signWith(getSigningKey())
+                // Pin the algorithm. JJWT otherwise chooses HS512 for a long
+                // secret, which the AI gateway rejects as an unexpected alg.
+                .signWith(getSigningKey(), Jwts.SIG.HS256)
                 .compact();
     }
 
